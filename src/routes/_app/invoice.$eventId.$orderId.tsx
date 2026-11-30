@@ -16,7 +16,10 @@ import {
   Printer,
   SquarePen,
 } from 'lucide-react'
-import { getOrderInvoice } from '../../lib/orders-functions'
+import {
+  getOrderInvoice,
+  setOrderCustomerPhone,
+} from '../../lib/orders-functions'
 import { currentUserQuery } from '../../lib/queries'
 import { createCustomer } from '../../lib/customers-functions'
 import {
@@ -197,13 +200,21 @@ function InvoicePage() {
   const phoneValid = isValidIndonesianPhone(phone)
 
   async function handleAddCustomer(value: CustomerFormValue) {
-    await createCustomer({ data: value })
-    await queryClient.invalidateQueries({ queryKey: ['customers'] })
-    await queryClient.invalidateQueries({
-      queryKey: ['invoice', eventId, orderId],
-    })
-    setPhone(value.phone)
-    setShowAddCustomer(false)
+    // Nomor disimpan ke pesanan dulu: kalau ternyata nomor itu sudah terdaftar
+    // (customer-nya ditolak sebagai dobel), pesanan tetap tercocok ke sana.
+    if (value.phone.trim()) {
+      await setOrderCustomerPhone({ data: { orderId, phone: value.phone } })
+      setPhone(value.phone)
+    }
+    try {
+      await createCustomer({ data: value })
+      setShowAddCustomer(false)
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ['customers'] })
+      await queryClient.invalidateQueries({
+        queryKey: ['invoice', eventId, orderId],
+      })
+    }
   }
 
   return (

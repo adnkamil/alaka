@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   customerLabel,
+  findCustomerByLabel,
   findCustomerForOrder,
+  findDuplicateCustomer,
   phoneMatchKey,
+  resolveCustomerForOrder,
 } from './customer-matching'
 
 /**
@@ -71,5 +74,74 @@ describe('findCustomerForOrder', () => {
 
   it('daftar kosong = tidak ketemu', () => {
     assert.equal(findCustomerForOrder([], '081234566608'), undefined)
+  })
+})
+
+describe('findCustomerByLabel', () => {
+  it('label saran "Nama 1234" → customer-nya', () => {
+    assert.equal(findCustomerByLabel([budi, adnan], 'Budi 6608'), budi)
+    assert.equal(findCustomerByLabel([budi], '  budi   6608 '), budi)
+  })
+
+  it('nama polos tanpa 4 digit tidak dicocokkan', () => {
+    assert.equal(findCustomerByLabel([budi], 'Budi'), undefined)
+  })
+
+  it('label bentrok dengan nomor berbeda → tidak dipilih', () => {
+    const budiLain = { name: 'Budi', phone: '089900006608', address: null }
+    assert.equal(findCustomerByLabel([budi, budiLain], 'Budi 6608'), undefined)
+  })
+
+  it('customer dobel (nama + nomor sama) tetap ketemu', () => {
+    const budiDobel = { ...budi, address: null }
+    assert.equal(findCustomerByLabel([budi, budiDobel], 'Budi 6608'), budi)
+  })
+})
+
+describe('resolveCustomerForOrder', () => {
+  it('pesanan tanpa nomor → pakai label di nama', () => {
+    assert.equal(
+      resolveCustomerForOrder([budi], {
+        customerName: 'Budi 6608',
+        customerPhone: null,
+      }),
+      budi,
+    )
+  })
+
+  it('pesanan dengan nomor → nomor yang menentukan', () => {
+    assert.equal(
+      resolveCustomerForOrder([budi, adnan], {
+        customerName: 'Budi 6608',
+        customerPhone: '085156832285',
+      }),
+      adnan,
+    )
+  })
+})
+
+describe('findDuplicateCustomer', () => {
+  it('nomor sama walau beda penulisan → dobel', () => {
+    const result = findDuplicateCustomer([budi], {
+      name: 'Budi Baru',
+      phone: '+62 812-3456-6608',
+    })
+    assert.equal(result!.customer, budi)
+    assert.equal(result!.reason, 'phone')
+  })
+
+  it('nomor beda → bukan dobel walau namanya sama', () => {
+    assert.equal(
+      findDuplicateCustomer([budi], { name: 'Budi', phone: '081299990000' }),
+      undefined,
+    )
+  })
+
+  it('tanpa nomor: nama sama dengan customer tanpa nomor → dobel', () => {
+    assert.equal(
+      findDuplicateCustomer([tanpaHp], { name: ' rina ', phone: '' })?.reason,
+      'name',
+    )
+    assert.equal(findDuplicateCustomer([budi], { name: 'Budi' }), undefined)
   })
 })

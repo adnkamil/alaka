@@ -6,11 +6,34 @@ import { customers } from '../db/schema'
 import { brandIdOf } from './brand'
 import { getSessionUser } from './auth'
 import { queryActiveCustomers } from './customers-queries'
+import { findDuplicateCustomer } from './customer-matching'
 
 async function requireUser() {
   const user = await getSessionUser()
   if (!user) throw new Error('Belum login')
   return user
+}
+
+/**
+ * Tolak customer dobel: nomor HP yang sama sudah dipakai customer lain, atau
+ * (kalau tanpa nomor) nama yang sama sudah ada tanpa nomor juga.
+ */
+async function assertNotDuplicate(
+  brandId: string,
+  input: { name: string; phone?: string },
+  excludeId?: string,
+) {
+  const existing = await queryActiveCustomers(brandId)
+  const duplicate = findDuplicateCustomer(
+    existing.filter((customer) => customer.id !== excludeId),
+    input,
+  )
+  if (!duplicate) return
+  throw new Error(
+    duplicate.reason === 'phone'
+      ? `Nomor ini sudah terdaftar atas nama ${duplicate.customer.name}.`
+      : `Customer ${duplicate.customer.name} sudah ada.`,
+  )
 }
 
 const customerInputSchema = z.object({
@@ -30,6 +53,7 @@ export const createCustomer = createServerFn({ method: 'POST' })
   .validator(customerInputSchema)
   .handler(async ({ data }) => {
     const user = await requireUser()
+    await assertNotDuplicate(brandIdOf(user), data)
     const [customer] = await db
       .insert(customers)
       .values({
@@ -55,6 +79,7 @@ export const updateCustomer = createServerFn({ method: 'POST' })
       ),
     })
     if (!existing) throw new Error('Customer tidak ditemukan')
+    await assertNotDuplicate(brandIdOf(user), data, data.id)
 
     await db
       .update(customers)
