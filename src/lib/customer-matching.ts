@@ -62,3 +62,72 @@ export function findCustomerForOrder<T extends MatchableCustomer>(
 
   return customers.find((customer) => phoneMatchKey(customer.phone) === key)
 }
+
+/**
+ * Cari customer dari label saran ("Nama 4digitTerakhirHP") yang tersimpan
+ * sebagai nama pesanan. Form pesanan mengisi nama dengan `customerLabel` waktu
+ * saran dipilih, jadi label itu cukup untuk tahu customer mana yang dimaksud.
+ *
+ * Hanya label lengkap dengan 4 digit HP yang dicocokkan (nama polos tetap tidak
+ * dipakai, lihat catatan di atas), dan hasilnya harus tunggal: kalau dua
+ * customer punya label yang sama, tidak ada yang dipilih.
+ */
+export function findCustomerByLabel<T extends MatchableCustomer>(
+  customers: Array<T>,
+  customerName: string | null | undefined,
+): T | undefined {
+  const target = normalizeLabel(customerName)
+  if (!/\s\d{4}$/.test(target)) return undefined
+
+  const matches = customers.filter(
+    (customer) =>
+      phoneMatchKey(customer.phone) &&
+      normalizeLabel(customerLabel(customer)) === target,
+  )
+  // Customer dobel (nama + nomor sama) tetap dianggap satu orang.
+  const keys = new Set(matches.map((customer) => phoneMatchKey(customer.phone)))
+  return keys.size === 1 ? matches[0] : undefined
+}
+
+/**
+ * Customer untuk sebuah pesanan: lewat nomor HP pesanan dulu, kalau pesanan
+ * belum punya nomor baru lewat label saran di nama pesanan.
+ */
+export function resolveCustomerForOrder<T extends MatchableCustomer>(
+  customers: Array<T>,
+  order: { customerName: string; customerPhone: string | null | undefined },
+): T | undefined {
+  if (phoneMatchKey(order.customerPhone)) {
+    return findCustomerForOrder(customers, order.customerPhone)
+  }
+  return findCustomerByLabel(customers, order.customerName)
+}
+
+/** Dipakai cek duplikat di daftar Customer: nama sama tanpa beda huruf/spasi. */
+export function normalizeCustomerName(name: string) {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+function normalizeLabel(label: string | null | undefined) {
+  return normalizeCustomerName(label ?? '')
+}
+
+/**
+ * Customer yang bentrok dengan input baru: nomor HP sama (bentuk penulisan
+ * apa pun), atau nama sama kalau dua-duanya tanpa nomor.
+ */
+export function findDuplicateCustomer<T extends MatchableCustomer>(
+  customers: Array<T>,
+  input: { name: string; phone?: string | null },
+): { customer: T; reason: 'phone' | 'name' } | undefined {
+  const key = phoneMatchKey(input.phone)
+  if (key) {
+    const customer = customers.find((c) => phoneMatchKey(c.phone) === key)
+    return customer ? { customer, reason: 'phone' } : undefined
+  }
+  const name = normalizeCustomerName(input.name)
+  const customer = customers.find(
+    (c) => !phoneMatchKey(c.phone) && normalizeCustomerName(c.name) === name,
+  )
+  return customer ? { customer, reason: 'name' } : undefined
+}

@@ -21,7 +21,10 @@ import {
 } from './entitlements'
 import { canUseFeature } from './subscription'
 import { EmailNotVerifiedError, isEmailVerified } from './email-verified'
-import { findCustomerForOrder } from './customer-matching'
+import {
+  findCustomerByLabel,
+  resolveCustomerForOrder,
+} from './customer-matching'
 import { findMergeTarget, mergeItemLines, mergePaidAmount } from './order-merge'
 import { isPartnerLinked, resolveEventItems } from './partner-event-items'
 import { derivePaymentStatus } from './order-totals'
@@ -37,6 +40,18 @@ import {
 import { billableQty } from './order-totals'
 import { regroupAllRulesInOrder } from './partner-paket-queries'
 import type { BundleLine } from './partner-pricing'
+
+/**
+ * No. HP customer yang dipilih dari saran di form pesanan. Form mengisi nama
+ * dengan label "Nama 1234", jadi nomornya dicari balik di sini dan disimpan ke
+ * pesanan, supaya halaman Invoice bisa langsung kirim ke WhatsApp.
+ */
+async function phoneFromCustomerLabel(brandId: string, customerName: string) {
+  const saved = await db.query.customers.findMany({
+    where: and(eq(customers.brandId, brandId), isNull(customers.deletedAt)),
+  })
+  return findCustomerByLabel(saved, customerName)?.phone ?? null
+}
 
 async function requireUser() {
   const user = await getSessionUser()
@@ -201,6 +216,11 @@ export const createOrder = createServerFn({ method: 'POST' })
     // aturannya di `order-merge.ts`. Pesanan yang sudah lunas/dikirim dibiarkan
     // terpisah, dan status `shipped` juga tidak digabung karena pengiriman
     // (dan barang yang sudah didapat) itu urusannya per pesanan.
+    const customerPhone = await phoneFromCustomerLabel(
+      brandId,
+      data.customerName,
+    )
+
     const mergeTarget =
       data.paymentStatus === 'shipped'
         ? undefined
@@ -250,6 +270,7 @@ export const createOrder = createServerFn({ method: 'POST' })
         .set({
           paymentStatus: derivePaymentStatus(mergedPaid, mergedTotal),
           paidAmount: mergedPaid.toString(),
+          customerPhone: mergeTarget.customerPhone ?? customerPhone,
           updatedAt: new Date(),
         })
         .where(eq(orders.id, mergeTarget.id))
@@ -306,6 +327,7 @@ export const createOrder = createServerFn({ method: 'POST' })
       .values({
         eventId: data.eventId,
         customerName: data.customerName,
+        customerPhone,
         paymentStatus,
         paidAmount: paidAmount.toString(),
       })
@@ -334,6 +356,35 @@ export const createOrder = createServerFn({ method: 'POST' })
       merged: false,
       total,
     }
+  })
+
+/**
+ * Simpan no. HP pelanggan ke pesanan. Dipakai halaman Invoice waktu customer
+ * baru ditambahkan dari situ, supaya pesanan langsung tercocok ke customer itu
+ * (pencocokan lewat nomor, lihat `customer-matching.ts`).
+ */
+export const setOrderCustomerPhone = createServerFn({ method: 'POST' })
+  .validator(
+    z.object({
+      orderId: z.uuid(),
+      phone: z.string().trim().min(1).max(30),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireUser()
+
+    const order = await db.query.orders.findFirst({
+      where: eq(orders.id, data.orderId),
+      with: { event: true },
+    })
+    if (!order || order.event.brandId !== brandIdOf(user)) {
+      throw new Error('Pesanan tidak ditemukan')
+    }
+
+    await db
+      .update(orders)
+      .set({ customerPhone: data.phone, updatedAt: new Date() })
+      .where(eq(orders.id, data.orderId))
   })
 
 export const updateOrderPaymentStatus = createServerFn({ method: 'POST' })
@@ -486,10 +537,17 @@ export const updateOrder = createServerFn({ method: 'POST' })
         ? 'shipped'
         : derivePaymentStatus(paidAmount, total)
 
+    // Nama dari saran customer → simpan nomornya. Nama lain (mis. salah ketik
+    // yang dibetulkan) tidak menghapus nomor yang sudah tersimpan.
+    const customerPhone =
+      (await phoneFromCustomerLabel(brandId, data.customerName)) ??
+      order.customerPhone
+
     await db
       .update(orders)
       .set({
         customerName: data.customerName,
+        customerPhone,
         paymentStatus,
         paidAmount: paidAmount.toString(),
         updatedAt: new Date(),
@@ -683,10 +741,7 @@ export const getPublicOrderInvoice = createServerFn({ method: 'GET' })
         isNull(customers.deletedAt),
       ),
     })
-    const matchedCustomer = findCustomerForOrder(
-      savedCustomers,
-      order.customerPhone,
-    )
+    const matchedCustomer = resolveCustomerForOrder(savedCustomers, order)
 
     return {
       order: {
@@ -765,10 +820,7 @@ export const getOrderInvoice = createServerFn({ method: 'GET' })
         isNull(customers.deletedAt),
       ),
     })
-    const matchedCustomer = findCustomerForOrder(
-      savedCustomers,
-      order.customerPhone,
-    )
+    const matchedCustomer = resolveCustomerForOrder(savedCustomers, order)
 
     return {
       order: {
