@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 import { useBackToClose } from '../lib/back-to-close'
+import { planCustomerSync } from '../lib/customer-matching'
 import { formatPhoneNumber } from '../lib/format'
 import {
   IMPORT_TEMPLATE_FILE_NAME,
@@ -40,8 +41,13 @@ interface ImportOrdersModalProps {
   feeRuleName: string | null
   /** Pesanan yang sudah ada di event ini, buat info "bakal digabung". */
   existingOrders?: Array<ExistingOrder>
+  /** Daftar Customer saat ini, buat ringkasan "customer baru" di pratinjau. */
+  customers?: Array<{ name: string; phone: string | null }>
   onClose: () => void
-  onSubmit: (orders: Array<ImportOrderInput>) => Promise<void>
+  onSubmit: (
+    orders: Array<ImportOrderInput>,
+    options: { saveCustomers: boolean },
+  ) => Promise<void>
 }
 
 function formatIDR(value: string | number) {
@@ -74,6 +80,7 @@ export default function ImportOrdersModal({
   feeTiers,
   feeRuleName,
   existingOrders = [],
+  customers = [],
   onClose,
   onSubmit,
 }: ImportOrdersModalProps) {
@@ -83,6 +90,7 @@ export default function ImportOrdersModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isPreparingTemplate, setIsPreparingTemplate] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [saveCustomers, setSaveCustomers] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useBackToClose(true, onClose)
@@ -128,6 +136,7 @@ export default function ImportOrdersModal({
           customerPhone,
           items,
         })),
+        { saveCustomers },
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal import data')
@@ -179,6 +188,8 @@ export default function ImportOrdersModal({
     (preview?.errors.length ?? 0) === 0
   const mergeCount =
     preview?.orders.filter((order) => order.mergeIntoExisting).length ?? 0
+  // Perkiraan untuk pratinjau; server menghitung ulang dari data terbaru.
+  const customerPlan = planCustomerSync(preview?.orders ?? [], customers)
   const grandTotal =
     preview?.orders.reduce((sum, order) => sum + order.total, 0) ?? 0
   const itemCount =
@@ -352,6 +363,59 @@ export default function ImportOrdersModal({
                       bukan bikin tagihan baru.
                     </span>
                   </p>
+                )}
+
+                {(customerPlan.toCreate.length > 0 ||
+                  customerPlan.nameMismatches.length > 0) && (
+                  <div className="app-card flex flex-col gap-2 p-4 text-xs leading-relaxed">
+                    {customerPlan.toCreate.length > 0 && (
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={saveCustomers}
+                          onChange={(e) => setSaveCustomers(e.target.checked)}
+                          disabled={isSubmitting}
+                          className="mt-0.5 size-4 shrink-0"
+                          style={{ accentColor: 'var(--app-accent)' }}
+                        />
+                        <span>
+                          <span className="block text-sm font-medium">
+                            Simpan nomor baru ke daftar Customer
+                          </span>
+                          <span style={{ color: 'var(--app-text-soft)' }}>
+                            {customerPlan.toCreate.length} nomor belum
+                            terdaftar dan akan ditambahkan sebagai customer.
+                            Baris tanpa nomor dilewati.
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                    {customerPlan.nameMismatches.length > 0 && (
+                      <div style={{ color: 'var(--app-text-soft)' }}>
+                        <p>
+                          {customerPlan.nameMismatches.length} nomor sudah
+                          terdaftar dengan nama berbeda. Nama di daftar
+                          Customer tidak diubah:
+                        </p>
+                        <ul className="mt-1 list-disc pl-4">
+                          {customerPlan.nameMismatches
+                            .slice(0, 5)
+                            .map((mismatch) => (
+                              <li key={mismatch.importName}>
+                                {mismatch.importName} → tetap{' '}
+                                <b>{mismatch.customerName}</b>
+                              </li>
+                            ))}
+                        </ul>
+                        {customerPlan.nameMismatches.length > 5 && (
+                          <p>
+                            …dan {customerPlan.nameMismatches.length - 5}{' '}
+                            lainnya.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {preview.errors.length > 0 && (

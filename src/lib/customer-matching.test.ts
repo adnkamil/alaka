@@ -6,6 +6,7 @@ import {
   findCustomerForOrder,
   findDuplicateCustomer,
   phoneMatchKey,
+  planCustomerSync,
   resolveCustomerForOrder,
 } from './customer-matching'
 
@@ -143,5 +144,42 @@ describe('findDuplicateCustomer', () => {
       'name',
     )
     assert.equal(findDuplicateCustomer([budi], { name: 'Budi' }), undefined)
+  })
+})
+
+describe('planCustomerSync', () => {
+  it('nomor baru → customer baru dengan nama dari file', () => {
+    const plan = planCustomerSync(
+      [{ customerName: 'Sari', customerPhone: '+62 811-1111-2222' }],
+      [budi],
+    )
+    assert.deepEqual(plan.toCreate, [{ name: 'Sari', phone: '081111112222' }])
+    assert.deepEqual(plan.nameMismatches, [])
+  })
+
+  it('nomor sudah ada → tidak dibuat, nama beda dicatat', () => {
+    const plan = planCustomerSync(
+      [
+        { customerName: 'budi', customerPhone: '081234566608' },
+        { customerName: 'Adnan Jkt', customerPhone: '085156832285' },
+      ],
+      [budi, adnan],
+    )
+    assert.deepEqual(plan.toCreate, [])
+    assert.deepEqual(plan.nameMismatches, [
+      { importName: 'Adnan Jkt', customerName: 'Adnan' },
+    ])
+  })
+
+  it('tanpa nomor dilewati, nomor dobel di file cukup sekali', () => {
+    const plan = planCustomerSync(
+      [
+        { customerName: 'Rina', customerPhone: null },
+        { customerName: 'Sari', customerPhone: '081111112222' },
+        { customerName: 'Sari Kak', customerPhone: '0811-1111-2222' },
+      ],
+      [],
+    )
+    assert.deepEqual(plan.toCreate, [{ name: 'Sari', phone: '081111112222' }])
   })
 })

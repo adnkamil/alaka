@@ -108,7 +108,10 @@ function InvoiceError({ error }: ErrorComponentProps) {
 function InvoicePage() {
   const { eventId, orderId } = Route.useParams()
   const [phone, setPhone] = useState('')
-  const [phoneInitialized, setPhoneInitialized] = useState(false)
+  // Nomor dari server yang terakhir dipakai mengisi input. `undefined` = belum.
+  const [syncedPhone, setSyncedPhone] = useState<string | null | undefined>(
+    undefined,
+  )
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const queryClient = useQueryClient()
 
@@ -122,11 +125,13 @@ function InvoicePage() {
   const { data: currentUser } = useQuery(currentUserQuery)
   const canShare = currentUser?.emailVerified ?? false
 
-  // Isi awal input No. HP cuma sekali (biar nggak ke-reset kalau
-  // di-refetch), diambil dari nomor yang berhasil dicocokkan di server.
-  if (!phoneInitialized) {
-    setPhone(data.order.customerPhone ?? '')
-    setPhoneInitialized(true)
+  // Input No. HP diisi dari nomor yang dicocokkan di server, dan diisi ulang
+  // kalau nomor itu berubah (mis. pemesan diganti lalu data invoice di-refetch).
+  // Refetch dengan nomor yang sama tidak menimpa ketikan manual.
+  const serverPhone = data.order.customerPhone ?? null
+  if (syncedPhone !== serverPhone) {
+    setPhone(serverPhone ?? '')
+    setSyncedPhone(serverPhone)
   }
 
   // "niar 6608" -> "niar" (buang 4-digit terakhir yang keisi otomatis
@@ -200,21 +205,19 @@ function InvoicePage() {
   const phoneValid = isValidIndonesianPhone(phone)
 
   async function handleAddCustomer(value: CustomerFormValue) {
-    // Nomor disimpan ke pesanan dulu: kalau ternyata nomor itu sudah terdaftar
-    // (customer-nya ditolak sebagai dobel), pesanan tetap tercocok ke sana.
+    // Customer dulu. Kalau ditolak (mis. nomornya milik customer lain), error
+    // tampil di modal dan pesanan tidak diubah sama sekali.
+    await createCustomer({ data: value })
+    // Baru setelah berhasil, nomornya disimpan ke pesanan supaya pesanan ini
+    // langsung tercocok ke customer yang baru ditambahkan.
     if (value.phone.trim()) {
       await setOrderCustomerPhone({ data: { orderId, phone: value.phone } })
-      setPhone(value.phone)
     }
-    try {
-      await createCustomer({ data: value })
-      setShowAddCustomer(false)
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: ['customers'] })
-      await queryClient.invalidateQueries({
-        queryKey: ['invoice', eventId, orderId],
-      })
-    }
+    await queryClient.invalidateQueries({ queryKey: ['customers'] })
+    await queryClient.invalidateQueries({
+      queryKey: ['invoice', eventId, orderId],
+    })
+    setShowAddCustomer(false)
   }
 
   return (

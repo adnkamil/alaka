@@ -131,3 +131,51 @@ export function findDuplicateCustomer<T extends MatchableCustomer>(
   )
   return customer ? { customer, reason: 'name' } : undefined
 }
+
+export interface CustomerSyncPlan {
+  /** Nomor baru dari import → ditambahkan sebagai customer, nama dari file. */
+  toCreate: Array<{ name: string; phone: string }>
+  /**
+   * Nomor sudah terdaftar tapi namanya beda dengan di file. Nama di daftar
+   * Customer TIDAK diubah; ini cuma buat diberitahukan di pratinjau.
+   */
+  nameMismatches: Array<{ importName: string; customerName: string }>
+}
+
+/**
+ * Aturan simpan customer dari import Excel:
+ *
+ * - Nomor yang belum ada di daftar Customer → customer baru (nama dari file).
+ * - Nomor yang sudah ada → tidak diubah. Nomor HP itu identitasnya; nama di
+ *   Customer sudah dirapikan jastiper, jadi tidak ditimpa nama dari file.
+ * - Baris tanpa nomor (atau nomor tidak valid) → dilewati.
+ * - Satu nomor muncul beberapa kali di file → satu customer, nama baris pertama.
+ */
+export function planCustomerSync(
+  imported: Array<{ customerName: string; customerPhone?: string | null }>,
+  existing: Array<MatchableCustomer>,
+): CustomerSyncPlan {
+  const plan: CustomerSyncPlan = { toCreate: [], nameMismatches: [] }
+  const seen = new Set<string>()
+
+  for (const row of imported) {
+    const key = phoneMatchKey(row.customerPhone)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+
+    const match = existing.find((c) => phoneMatchKey(c.phone) === key)
+    if (!match) {
+      plan.toCreate.push({ name: row.customerName.trim(), phone: key })
+    } else if (
+      normalizeCustomerName(match.name) !==
+      normalizeCustomerName(row.customerName)
+    ) {
+      plan.nameMismatches.push({
+        importName: row.customerName.trim(),
+        customerName: match.name,
+      })
+    }
+  }
+
+  return plan
+}
