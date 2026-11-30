@@ -478,6 +478,8 @@ function EventDetailPage() {
 
   async function refreshEventData() {
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    // Invoice pesanan di event ini ikut berubah (nama, no. HP, barang, status).
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['event-slot', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['events'] })
     await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
@@ -540,6 +542,7 @@ function EventDetailPage() {
         },
       })
       await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+      queryClient.removeQueries({ queryKey: ['invoice', eventId] })
       await queryClient.invalidateQueries({ queryKey: ['events'] })
       await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
       setBundlePriceEdit(null)
@@ -636,6 +639,7 @@ function EventDetailPage() {
   }) {
     const result = await createOrder({ data: { eventId, ...value } })
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['events'] })
     await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
     closeSheet()
@@ -653,9 +657,21 @@ function EventDetailPage() {
    * menulis semuanya dalam satu transaksi, jadi hasilnya bisa langsung
    * dilaporkan lewat alert melayang yang sama dengan info penggabungan pesanan.
    */
-  async function handleImportOrders(orders: Array<ImportOrderInput>) {
-    const result = await importOrders({ data: { eventId, orders } })
+  async function handleImportOrders(
+    orders: Array<ImportOrderInput>,
+    options: { saveCustomers: boolean },
+  ) {
+    const result = await importOrders({
+      data: { eventId, orders, saveCustomers: options.saveCustomers },
+    })
+    if (result.customersCreated > 0) {
+      await queryClient.invalidateQueries({ queryKey: ['customers'] })
+      await queryClient.invalidateQueries({
+        queryKey: ['customer-suggestions'],
+      })
+    }
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['events'] })
     await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
     setShowImportOrders(false)
@@ -664,7 +680,10 @@ function EventDetailPage() {
         (result.merged > 0
           ? `, ${result.merged} pelanggan digabung ke pesanan yang belum lunas`
           : '') +
-        ` (${result.itemCount} barang).`,
+        ` (${result.itemCount} barang)` +
+        (result.customersCreated > 0
+          ? `, ${result.customersCreated} customer baru disimpan.`
+          : '.'),
     )
   }
 
@@ -708,6 +727,7 @@ function EventDetailPage() {
   ) {
     await updateOrder({ data: { orderId, ...value } })
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['events'] })
     await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
     closeSheet()
@@ -722,6 +742,7 @@ function EventDetailPage() {
       data: { orderId, paymentStatus, paidAmount },
     })
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['events'] })
     await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
   }
@@ -760,6 +781,7 @@ function EventDetailPage() {
       await updateItemsObtained({ data: { itemIds, obtained } })
     } finally {
       await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+      queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     }
   }
 
@@ -769,6 +791,7 @@ function EventDetailPage() {
     try {
       await deleteOrder({ data: { orderId: deletingOrderId } })
       await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+      queryClient.removeQueries({ queryKey: ['invoice', eventId] })
       await queryClient.invalidateQueries({ queryKey: ['events'] })
       await queryClient.invalidateQueries({ queryKey: ['finance-summary'] })
       setDeletingOrderId(null)
@@ -799,6 +822,7 @@ function EventDetailPage() {
       },
     })
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
   }
 
   async function handleEditEvent(value: EditEventValue) {
@@ -813,6 +837,7 @@ function EventDetailPage() {
       },
     })
     await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+    queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['events'] })
     setShowEditEvent(false)
   }
@@ -828,6 +853,7 @@ function EventDetailPage() {
     try {
       await setEventActive({ data: { id: eventId, isActive } })
       await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+      queryClient.removeQueries({ queryKey: ['invoice', eventId] })
       await queryClient.invalidateQueries({ queryKey: ['events'] })
     } finally {
       setIsTogglingActive(false)
@@ -845,6 +871,7 @@ function EventDetailPage() {
     try {
       await setEventHideFee({ data: { id: eventId, hideFee } })
       await queryClient.invalidateQueries({ queryKey: ['event', eventId] })
+      queryClient.removeQueries({ queryKey: ['invoice', eventId] })
     } finally {
       setIsTogglingHideFee(false)
     }
@@ -2025,6 +2052,7 @@ function EventDetailPage() {
           feeTiers={event.feeRule?.tiers ?? []}
           feeRuleName={event.feeRule?.name ?? null}
           existingOrders={event.orders}
+          customers={customers}
           onClose={() => setShowImportOrders(false)}
           onSubmit={handleImportOrders}
         />

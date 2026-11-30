@@ -23,6 +23,7 @@ import { canUseFeature } from './subscription'
 import { EmailNotVerifiedError, isEmailVerified } from './email-verified'
 import {
   findCustomerByLabel,
+  normalizeCustomerName,
   resolveCustomerForOrder,
 } from './customer-matching'
 import { findMergeTarget, mergeItemLines, mergePaidAmount } from './order-merge'
@@ -537,11 +538,15 @@ export const updateOrder = createServerFn({ method: 'POST' })
         ? 'shipped'
         : derivePaymentStatus(paidAmount, total)
 
-    // Nama dari saran customer → simpan nomornya. Nama lain (mis. salah ketik
-    // yang dibetulkan) tidak menghapus nomor yang sudah tersimpan.
+    // Nama dari saran customer → simpan nomornya. Nama tidak berubah → nomor
+    // lama dipertahankan. Nama diganti ke orang lain yang tidak dari saran →
+    // nomor lama dibuang, supaya tagihan tidak terkirim ke pemesan sebelumnya.
+    const sameName =
+      normalizeCustomerName(data.customerName) ===
+      normalizeCustomerName(order.customerName)
     const customerPhone =
       (await phoneFromCustomerLabel(brandId, data.customerName)) ??
-      order.customerPhone
+      (sameName ? order.customerPhone : null)
 
     await db
       .update(orders)

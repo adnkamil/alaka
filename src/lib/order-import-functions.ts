@@ -1,10 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
-import { events, items, orders } from '../db/schema'
+import { customers, events, items, orders } from '../db/schema'
 import { brandIdOf } from './brand'
 import { getSessionUser } from './auth'
+import { planCustomerSync } from './customer-matching'
 import { findMergeTarget, mergeItemLines, mergePaidAmount } from './order-merge'
 import { MAX_IMPORT_ORDERS } from './order-import'
 import { derivePaymentStatus } from './order-totals'
@@ -23,6 +24,10 @@ import { lineTotal, partitionLockedItems } from './partner-bundle-lock'
  *   sudah lunas/dikirim tetap dibiarkan terpisah.
  * - Hasil import selalu mulai dari **belum lunas** (nominal 0); pembayaran
  *   ditandai manual sesudahnya seperti pesanan biasa.
+ *
+ * - Kalau `saveCustomers` aktif, nomor HP yang belum ada di daftar Customer
+ *   ikut disimpan sebagai customer baru (aturannya di `planCustomerSync`).
+ *   Customer yang nomornya sudah terdaftar tidak diubah.
  *
  * Semua pesanan ditulis dalam SATU transaksi supaya tidak ada import yang
  * "setengah masuk" waktu salah satu gagal — isi event tetap bisa ditelusuri.
@@ -50,6 +55,8 @@ const importOrdersSchema = z.object({
       MAX_IMPORT_ORDERS,
       `Maksimal ${MAX_IMPORT_ORDERS} pelanggan sekali import`,
     ),
+  /** Simpan nomor HP baru dari file ke daftar Customer. */
+  saveCustomers: z.boolean().default(false),
 })
 
 export const importOrders = createServerFn({ method: 'POST' })
@@ -84,6 +91,28 @@ export const importOrders = createServerFn({ method: 'POST' })
       let created = 0
       let merged = 0
       let itemCount = 0
+      let customersCreated = 0
+
+      if (data.saveCustomers) {
+        const savedCustomers = await tx.query.customers.findMany({
+          where: and(
+            eq(customers.brandId, brandIdOf(user)),
+            isNull(customers.deletedAt),
+          ),
+        })
+        const { toCreate } = planCustomerSync(data.orders, savedCustomers)
+        if (toCreate.length > 0) {
+          await tx.insert(customers).values(
+            toCreate.map((customer) => ({
+              userId: user.id,
+              brandId: brandIdOf(user),
+              name: customer.name,
+              phone: customer.phone,
+            })),
+          )
+        }
+        customersCreated = toCreate.length
+      }
 
       for (const group of data.orders) {
         itemCount += group.items.length
@@ -154,6 +183,9 @@ export const importOrders = createServerFn({ method: 'POST' })
           .set({
             paymentStatus: derivePaymentStatus(mergedPaid, mergedTotal),
             paidAmount: mergedPaid.toString(),
+            // Pesanan lama yang belum punya nomor ikut dapat nomor dari file.
+            customerPhone:
+              mergeTarget.customerPhone ?? group.customerPhone ?? null,
             updatedAt: new Date(),
           })
           .where(eq(orders.id, mergeTarget.id))
@@ -178,6 +210,7 @@ export const importOrders = createServerFn({ method: 'POST' })
 
         // Grup berikutnya dengan nama yang sama harus lihat nominal terbaru.
         mergeTarget.paidAmount = mergedPaid.toString()
+        mergeTarget.customerPhone ??= group.customerPhone ?? null
         merged++
       }
 
@@ -186,6 +219,7 @@ export const importOrders = createServerFn({ method: 'POST' })
         merged,
         itemCount,
         customerCount: data.orders.length,
+        customersCreated,
       }
     })
   })
