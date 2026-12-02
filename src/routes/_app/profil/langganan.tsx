@@ -8,18 +8,21 @@ import {
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { ArrowLeft, Check, Clock, Crown } from 'lucide-react'
 import PaymentProofViewer from '../../../components/PaymentProofViewer'
-import SubmitSubscriptionModal from '../../../components/SubmitSubscriptionModal'
-import type { SubmitSubscriptionValue } from '../../../components/SubmitSubscriptionModal'
+import Toast from '../../../components/ui/Toast'
 import { fetchCurrentUser } from '../../../lib/auth-functions'
-import { formatDate } from '../../../lib/format'
+import { formatDate, formatDateTime } from '../../../lib/format'
+import { isPaymentWindowOver } from '../../../lib/midtrans-rules'
+import { paySnap } from '../../../lib/midtrans-snap'
 import { paymentProofUrl } from '../../../lib/payment-proof'
 import { FREE_FEATURES, PRO_FEATURES_LIST } from '../../../lib/plan-features'
 import { discountPercent } from '../../../lib/price-discount'
 import {
+  confirmSubscriptionPayment,
   fetchMySubscriptionState,
   fetchSubscriptionPaymentInfo,
-  submitSubscriptionRequest,
+  startSubscriptionPayment,
 } from '../../../lib/subscription-functions'
+import type { ClientSubscription } from '../../../lib/subscription-queries'
 import type { Entitlement, SubscriptionStatus } from '../../../lib/subscription'
 
 const currentUserQuery = queryOptions({
@@ -101,6 +104,18 @@ const STATUS_LABEL: Record<
   },
 }
 
+/** Label riwayat: baris Midtrans punya arti `pending` / `rejected` sendiri. */
+function statusBadge(row: ClientSubscription) {
+  if (!row.externalId) return STATUS_LABEL[row.status]
+  if (row.status === 'pending') {
+    return isPaymentWindowOver(row.paymentExpiresAt)
+      ? { ...STATUS_LABEL.expired, label: 'Kedaluwarsa' }
+      : { ...STATUS_LABEL.pending, label: 'Menunggu pembayaran' }
+  }
+  if (row.status === 'rejected') return { ...STATUS_LABEL.rejected, label: 'Gagal' }
+  return STATUS_LABEL[row.status]
+}
+
 type Tab = 'paket' | 'riwayat'
 
 function SubscriptionPage() {
@@ -108,8 +123,10 @@ function SubscriptionPage() {
   const { data: user } = useSuspenseQuery(currentUserQuery)
   const { data: subscriptionState } = useSuspenseQuery(mySubscriptionStateQuery)
   const { data: paymentInfo } = useQuery(paymentInfoQuery)
-  const [modalOpen, setModalOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('paket')
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
 
   // Layout `_app` sudah redirect ke /login kalau sesinya habis; ini cuma jaring
   // pengaman buat tipe.
@@ -130,15 +147,32 @@ function SubscriptionPage() {
       ? formatIDR(paymentInfo.originalPrice)
       : null
 
-  async function handleSubmit(value: SubmitSubscriptionValue) {
-    await submitSubscriptionRequest({
-      data: { paymentProofImage: value.paymentProofImage },
-    })
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['my-subscription-state'] }),
-      queryClient.invalidateQueries({ queryKey: ['current-user'] }),
-    ])
-    setModalOpen(false)
+  /** Buka Snap (pembayaran baru atau lanjutan), lalu cek hasilnya di server. */
+  async function handlePay() {
+    setPaying(true)
+    setPayError(null)
+    try {
+      const checkout = await startSubscriptionPayment()
+      const snapResult = await paySnap(checkout)
+      const { outcome } = await confirmSubscriptionPayment({
+        data: { id: checkout.id },
+      })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['my-subscription-state'] }),
+        queryClient.invalidateQueries({ queryKey: ['current-user'] }),
+      ])
+      if (outcome === 'paid') {
+        setToast('Pembayaran berhasil. PRO kamu sudah aktif.')
+      } else if (outcome === 'failed') {
+        setPayError('Pembayaran gagal atau dibatalkan. Coba lagi.')
+      } else if (snapResult !== 'closed') {
+        setToast('Pembayaran belum selesai. Status diperbarui otomatis setelah kamu membayar.')
+      }
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : 'Gagal membuka pembayaran')
+    } finally {
+      setPaying(false)
+    }
   }
 
   return (
@@ -180,7 +214,35 @@ function SubscriptionPage() {
       {tab === 'paket' && (
         <section className="flex flex-col gap-3">
           {/* Banner status: pengajuan yang sedang diverifikasi, atau masa aktif plan. */}
-          {pending ? (
+          {pending?.externalId ? (
+            <div
+              className="flex items-start gap-3 rounded-2xl p-4"
+              style={{ background: 'var(--app-warning-soft)' }}
+            >
+              <Clock
+                size={18}
+                className="mt-0.5 shrink-0"
+                style={{ color: 'var(--app-warning)' }}
+              />
+              <div className="flex-1 text-xs">
+                <p className="font-semibold">Menunggu pembayaran</p>
+                <p style={{ color: 'var(--app-text-soft)' }}>
+                  Nominal {formatIDR(pending.amount)}
+                  {pending.paymentExpiresAt &&
+                    ` · bayar sebelum ${formatDateTime(pending.paymentExpiresAt)}`}
+                </p>
+                <button
+                  type="button"
+                  onClick={handlePay}
+                  disabled={paying}
+                  className="mt-1 font-semibold disabled:opacity-50"
+                  style={{ color: 'var(--app-accent)' }}
+                >
+                  {paying ? 'Membuka pembayaran…' : 'Lanjutkan pembayaran'}
+                </button>
+              </div>
+            </div>
+          ) : pending ? (
             <div
               className="flex items-start gap-3 rounded-2xl p-4"
               style={{ background: 'var(--app-warning-soft)' }}
@@ -316,21 +378,30 @@ function SubscriptionPage() {
               <>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
-                  disabled={!user.emailVerified}
+                  onClick={handlePay}
+                  disabled={!user.emailVerified || paying}
                   className="app-btn-primary w-full disabled:opacity-50"
                 >
-                  Ajukan Upgrade ke PRO
+                  {paying ? 'Membuka pembayaran…' : 'Bayar & Upgrade ke PRO'}
                 </button>
                 {!user.emailVerified && (
                   <p
                     className="mt-2 text-center text-xs"
                     style={{ color: 'var(--app-warning)' }}
                   >
-                    Verifikasi email kamu dulu untuk mengajukan upgrade.
+                    Verifikasi email kamu dulu untuk upgrade.
                   </p>
                 )}
               </>
+            )}
+            {payError && (
+              <p
+                role="alert"
+                className="mt-2 text-center text-xs"
+                style={{ color: 'var(--app-danger)' }}
+              >
+                {payError}
+              </p>
             )}
           </div>
         </section>
@@ -348,7 +419,7 @@ function SubscriptionPage() {
           )}
 
           {allSubscriptions.map((row) => {
-            const status = STATUS_LABEL[row.status]
+            const status = statusBadge(row)
             return (
               <div
                 key={row.id}
@@ -371,6 +442,11 @@ function SubscriptionPage() {
                       className="mt-1 flex items-center gap-1.5 text-xs font-semibold"
                     />
                   )}
+                  {row.externalId && row.status === 'rejected' && row.reviewNote && (
+                    <p className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
+                      {row.reviewNote}
+                    </p>
+                  )}
                 </div>
                 <span
                   className="app-badge"
@@ -384,12 +460,7 @@ function SubscriptionPage() {
         </section>
       )}
 
-      {modalOpen && (
-        <SubmitSubscriptionModal
-          onClose={() => setModalOpen(false)}
-          onSubmit={handleSubmit}
-        />
-      )}
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </main>
   )
 }

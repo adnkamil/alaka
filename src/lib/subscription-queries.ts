@@ -2,6 +2,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { db } from '../db'
 import { subscriptions } from '../db/schema'
 import { brandIdOf } from './brand'
+import { isPaymentWindowOver } from './midtrans-rules'
 import { stripProofData } from './payment-proof'
 import { resolveEntitlement } from './subscription'
 import type { BrandIdentityFields } from './brand'
@@ -39,7 +40,7 @@ export interface SubscriptionState {
   entitlement: Entitlement
   /** Semua histori langganan user, terbaru dulu. */
   subscriptions: Array<ClientSubscription>
-  /** Pengajuan yang menunggu verifikasi admin, kalau ada. */
+  /** Pembayaran yang belum selesai / pengajuan manual yang menunggu admin. */
   pending: ClientSubscription | null
 }
 
@@ -95,7 +96,13 @@ export async function getSubscriptionState(
   now: Date = new Date(),
 ): Promise<SubscriptionState> {
   const rows = await listSubscriptions(brandIdOf(user))
-  const pendingRow = rows.find((row) => row.status === 'pending')
+  // Pembayaran Midtrans yang batas bayarnya lewat tidak dihitung menunggu;
+  // barisnya dirapikan saat pembayaran berikutnya dimulai.
+  const pendingRow = rows.find(
+    (row) =>
+      row.status === 'pending' &&
+      !isPaymentWindowOver(row.paymentExpiresAt, now),
+  )
 
   return {
     entitlement: resolveEntitlement(

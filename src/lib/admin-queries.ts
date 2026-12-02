@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, max, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, isNull, max, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { brands, events, orders, subscriptions, users } from '../db/schema'
 import { applyBrandIdentity } from './brand'
@@ -156,7 +156,12 @@ export async function getAdminMetrics(
       .from(subscriptions)
       .innerJoin(users, ownerOf(subscriptions.brandId))
       .where(
-        and(eq(subscriptions.status, 'pending'), eq(users.isAdmin, false)),
+        and(
+          eq(subscriptions.status, 'pending'),
+          // Pembayaran Midtrans yang belum selesai tidak perlu ditinjau admin.
+          isNull(subscriptions.externalId),
+          eq(users.isAdmin, false),
+        ),
       ),
     db
       .select({ value: sql<string>`count(*)` })

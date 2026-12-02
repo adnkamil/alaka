@@ -99,6 +99,9 @@ export const approveSubscription = createServerFn({ method: 'POST' })
     if (sub.status !== 'pending') {
       throw new Error('Pengajuan ini sudah diproses sebelumnya')
     }
+    if (sub.externalId) {
+      throw new Error('Pembayaran Midtrans diverifikasi otomatis, bukan oleh admin')
+    }
 
     // Masa aktif PRO dihitung per BRAND: sambung dari langganan aktif brand itu.
     const activeWindows = await listActiveSubscriptions(sub.brandId)
@@ -127,6 +130,9 @@ export const rejectSubscription = createServerFn({ method: 'POST' })
     if (!sub) throw new Error('Pengajuan tidak ditemukan')
     if (sub.status !== 'pending') {
       throw new Error('Pengajuan ini sudah diproses sebelumnya')
+    }
+    if (sub.externalId) {
+      throw new Error('Pembayaran Midtrans diverifikasi otomatis, bukan oleh admin')
     }
 
     await db

@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { requirePartner } from './partner-auth'
-import {
-  PAYMENT_PROOF_MAX_DATA_URL_LENGTH,
-  parsePaymentProofDataUrl,
-} from './payment-proof'
+import { isPaymentWindowOver } from './midtrans-rules'
 import { isPartnerTopupAmount } from './partner-credit'
 
 /**
- * Saldo kredit partner dari sisi partner: ringkasan saldo + riwayat, info QRIS,
- * dan pengajuan top up manual. Verifikasi admin ada di
+ * Saldo kredit partner dari sisi partner: ringkasan saldo + riwayat, dan top up
+ * lewat Midtrans Snap (saldo bertambah otomatis begitu lunas). Verifikasi admin ada di
  * `admin-partner-credit-functions.ts`. Handler memakai import dinamis supaya
  * `db` tidak ikut ke bundle client.
  */
@@ -29,6 +26,12 @@ export type PartnerTopupRow = {
   id: string
   amount: number
   status: 'pending' | 'approved' | 'rejected'
+  /** `midtrans` = menunggu pembayaran, `manual_qris` = menunggu verifikasi admin. */
+  method: 'manual_qris' | 'midtrans'
+  /** Batas bayar Midtrans (null untuk manual). */
+  paymentExpiresAt: Date | null
+  /** Pending Midtrans yang batas bayarnya sudah lewat. */
+  expired: boolean
   reviewNote: string | null
   createdAt: Date
   reviewedAt: Date | null
@@ -78,6 +81,8 @@ export const fetchPartnerCreditOverview = createServerFn({ method: 'GET' }).hand
           id: partnerTopups.id,
           amount: partnerTopups.amount,
           status: partnerTopups.status,
+          method: partnerTopups.method,
+          paymentExpiresAt: partnerTopups.paymentExpiresAt,
           reviewNote: partnerTopups.reviewNote,
           createdAt: partnerTopups.createdAt,
           reviewedAt: partnerTopups.reviewedAt,
@@ -88,10 +93,15 @@ export const fetchPartnerCreditOverview = createServerFn({ method: 'GET' }).hand
         .limit(20),
     ])
 
-    const topups = topupRows.map((t) => ({ ...t, amount: Number(t.amount) }))
+    const now = new Date()
+    const topups = topupRows.map((t) => ({
+      ...t,
+      amount: Number(t.amount),
+      expired: t.status === 'pending' && isPaymentWindowOver(t.paymentExpiresAt, now),
+    }))
     return {
       balance: Number(balanceRow?.creditBalance ?? 0),
-      pendingTopup: topups.find((t) => t.status === 'pending') ?? null,
+      pendingTopup: topups.find((t) => t.status === 'pending' && !t.expired) ?? null,
       entries: entryRows.map((e) => ({
         id: e.id,
         type: e.type,
@@ -109,80 +119,43 @@ export const fetchPartnerCreditOverview = createServerFn({ method: 'GET' }).hand
   },
 )
 
-/** QRIS admin untuk top up (sama dengan QRIS pembayaran PRO jastiper). */
-export const fetchPartnerTopupPaymentInfo = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    await requirePartner()
-    const { getSubscriptionSettings } = await import('./subscription-settings-queries')
-    const settings = await getSubscriptionSettings()
-    return {
-      qrisImage: settings?.qrisImage ?? null,
-      qrisString: settings?.qrisString ?? null,
-    }
-  },
-)
-
-const submitTopupSchema = z.object({
+const startTopupSchema = z.object({
   amount: z.number().refine(isPartnerTopupAmount, 'Pilih nominal top up yang tersedia.'),
-  paymentProofImage: z
-    .string()
-    .max(PAYMENT_PROOF_MAX_DATA_URL_LENGTH, 'Ukuran bukti transfer maksimal 1MB'),
 })
 
 /**
- * Partner mengirim bukti transfer top up. Saldo baru bertambah setelah admin
- * menyetujui. Maksimal satu top up manual yang menunggu per partner.
+ * Mulai top up lewat Midtrans (atau lanjutkan yang belum selesai dengan nominal
+ * sama). Mengembalikan token Snap untuk dibuka di browser.
  */
-export const submitPartnerTopup = createServerFn({ method: 'POST' })
-  .validator(submitTopupSchema)
+export const startPartnerTopupPayment = createServerFn({ method: 'POST' })
+  .validator(startTopupSchema)
+  .handler(async ({ data }) => {
+    const partner = await requirePartner()
+    const { startTopupPayment } = await import('./midtrans-payments')
+    return startTopupPayment(
+      { id: partner.id, name: partner.name, email: partner.email },
+      data.amount,
+    )
+  })
+
+/**
+ * Cek status top up setelah popup Snap ditutup. Webhook biasanya sudah lebih
+ * dulu memprosesnya; ini jaring pengaman (dan jalan satu-satunya di dev).
+ */
+export const confirmPartnerTopupPayment = createServerFn({ method: 'POST' })
+  .validator(z.object({ id: z.uuid() }))
   .handler(async ({ data }) => {
     const partner = await requirePartner()
     const { db } = await import('../db')
     const { and, eq } = await import('drizzle-orm')
     const { partnerTopups } = await import('../db/schema')
-    const { deleteTopupProof, putTopupProof } = await import('./storage')
-
-    // Cek isi gambar dulu (tipe asli + ukuran) sebelum menyentuh storage.
-    const proof = parsePaymentProofDataUrl(data.paymentProofImage)
-
-    const pending = await db
-      .select({ id: partnerTopups.id })
+    const row = await db
+      .select({ externalId: partnerTopups.externalId })
       .from(partnerTopups)
-      .where(
-        and(
-          eq(partnerTopups.partnerId, partner.id),
-          eq(partnerTopups.status, 'pending'),
-          eq(partnerTopups.method, 'manual_qris'),
-        ),
-      )
+      .where(and(eq(partnerTopups.id, data.id), eq(partnerTopups.partnerId, partner.id)))
       .then((rows) => rows.at(0))
-    if (pending) {
-      throw new Error('Kamu masih punya top up yang menunggu verifikasi.')
-    }
-
-    const id = globalThis.crypto.randomUUID()
-    await putTopupProof(id, proof.bytes, proof.contentType)
-    try {
-      await db.insert(partnerTopups).values({
-        id,
-        partnerId: partner.id,
-        amount: data.amount.toFixed(2),
-        method: 'manual_qris',
-        status: 'pending',
-        paymentProofStored: true,
-        paidAt: new Date(),
-      })
-    } catch (err) {
-      await deleteTopupProof(id).catch((cleanupErr: unknown) => {
-        console.error('Gagal membersihkan bukti top up yatim:', cleanupErr)
-      })
-      // Dua kiriman bersamaan: yang kalah kena unique index pending.
-      const code = (err as { cause?: { code?: string }; code?: string }).cause?.code ??
-        (err as { code?: string }).code
-      if (code === '23505') {
-        throw new Error('Kamu masih punya top up yang menunggu verifikasi.')
-      }
-      throw err
-    }
-    return { id }
+    if (!row?.externalId) throw new Error('Top up tidak ditemukan.')
+    const { applyMidtransOrder } = await import('./midtrans-payments')
+    const result = await applyMidtransOrder(row.externalId)
+    return { outcome: result?.outcome ?? 'pending' }
   })

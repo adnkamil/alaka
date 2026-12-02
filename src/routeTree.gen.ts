@@ -51,6 +51,7 @@ import { Route as AdminEventNewRouteImport } from './routes/admin/event/new'
 import { Route as ApiAvatarBrandIdRouteImport } from './routes/api/avatar/$brandId'
 import { Route as ApiEventBannerEventIdRouteImport } from './routes/api/event-banner/$eventId'
 import { Route as ApiInvoiceProofIdRouteImport } from './routes/api/invoice-proof/$id'
+import { Route as ApiMidtransNotificationRouteImport } from './routes/api/midtrans/notification'
 import { Route as ApiPartnerLogoPartnerIdRouteImport } from './routes/api/partner-logo/$partnerId'
 import { Route as ApiPartnerProductPhotoIdRouteImport } from './routes/api/partner-product-photo/$id'
 import { Route as ApiPartnerTopupProofIdRouteImport } from './routes/api/partner-topup-proof/$id'
@@ -294,6 +295,11 @@ const ApiInvoiceProofIdRoute = ApiInvoiceProofIdRouteImport.update({
   path: '/api/invoice-proof/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMidtransNotificationRoute = ApiMidtransNotificationRouteImport.update({
+  id: '/api/midtrans/notification',
+  path: '/api/midtrans/notification',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPartnerLogoPartnerIdRoute = ApiPartnerLogoPartnerIdRouteImport.update({
   id: '/api/partner-logo/$partnerId',
   path: '/api/partner-logo/$partnerId',
@@ -501,6 +507,7 @@ export interface FileRoutesByFullPath {
   '/api/avatar/$brandId': typeof ApiAvatarBrandIdRoute
   '/api/event-banner/$eventId': typeof ApiEventBannerEventIdRoute
   '/api/invoice-proof/$id': typeof ApiInvoiceProofIdRoute
+  '/api/midtrans/notification': typeof ApiMidtransNotificationRoute
   '/api/partner-logo/$partnerId': typeof ApiPartnerLogoPartnerIdRoute
   '/api/partner-product-photo/$id': typeof ApiPartnerProductPhotoIdRoute
   '/api/partner-topup-proof/$id': typeof ApiPartnerTopupProofIdRoute
@@ -574,6 +581,7 @@ export interface FileRoutesByTo {
   '/api/avatar/$brandId': typeof ApiAvatarBrandIdRoute
   '/api/event-banner/$eventId': typeof ApiEventBannerEventIdRoute
   '/api/invoice-proof/$id': typeof ApiInvoiceProofIdRoute
+  '/api/midtrans/notification': typeof ApiMidtransNotificationRoute
   '/api/partner-logo/$partnerId': typeof ApiPartnerLogoPartnerIdRoute
   '/api/partner-product-photo/$id': typeof ApiPartnerProductPhotoIdRoute
   '/api/partner-topup-proof/$id': typeof ApiPartnerTopupProofIdRoute
@@ -651,6 +659,7 @@ export interface FileRoutesById {
   '/api/avatar/$brandId': typeof ApiAvatarBrandIdRoute
   '/api/event-banner/$eventId': typeof ApiEventBannerEventIdRoute
   '/api/invoice-proof/$id': typeof ApiInvoiceProofIdRoute
+  '/api/midtrans/notification': typeof ApiMidtransNotificationRoute
   '/api/partner-logo/$partnerId': typeof ApiPartnerLogoPartnerIdRoute
   '/api/partner-product-photo/$id': typeof ApiPartnerProductPhotoIdRoute
   '/api/partner-topup-proof/$id': typeof ApiPartnerTopupProofIdRoute
@@ -728,6 +737,7 @@ export interface FileRouteTypes {
     | '/api/avatar/$brandId'
     | '/api/event-banner/$eventId'
     | '/api/invoice-proof/$id'
+    | '/api/midtrans/notification'
     | '/api/partner-logo/$partnerId'
     | '/api/partner-product-photo/$id'
     | '/api/partner-topup-proof/$id'
@@ -801,6 +811,7 @@ export interface FileRouteTypes {
     | '/api/avatar/$brandId'
     | '/api/event-banner/$eventId'
     | '/api/invoice-proof/$id'
+    | '/api/midtrans/notification'
     | '/api/partner-logo/$partnerId'
     | '/api/partner-product-photo/$id'
     | '/api/partner-topup-proof/$id'
@@ -877,6 +888,7 @@ export interface FileRouteTypes {
     | '/api/avatar/$brandId'
     | '/api/event-banner/$eventId'
     | '/api/invoice-proof/$id'
+    | '/api/midtrans/notification'
     | '/api/partner-logo/$partnerId'
     | '/api/partner-product-photo/$id'
     | '/api/partner-topup-proof/$id'
@@ -929,6 +941,7 @@ export interface RootRouteChildren {
   ApiAvatarBrandIdRoute: typeof ApiAvatarBrandIdRoute
   ApiEventBannerEventIdRoute: typeof ApiEventBannerEventIdRoute
   ApiInvoiceProofIdRoute: typeof ApiInvoiceProofIdRoute
+  ApiMidtransNotificationRoute: typeof ApiMidtransNotificationRoute
   ApiPartnerLogoPartnerIdRoute: typeof ApiPartnerLogoPartnerIdRoute
   ApiPartnerProductPhotoIdRoute: typeof ApiPartnerProductPhotoIdRoute
   ApiPartnerTopupProofIdRoute: typeof ApiPartnerTopupProofIdRoute
@@ -1233,6 +1246,13 @@ declare module '@tanstack/react-router' {
       path: '/api/invoice-proof/$id'
       fullPath: '/api/invoice-proof/$id'
       preLoaderRoute: typeof ApiInvoiceProofIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/midtrans/notification': {
+      id: '/api/midtrans/notification'
+      path: '/api/midtrans/notification'
+      fullPath: '/api/midtrans/notification'
+      preLoaderRoute: typeof ApiMidtransNotificationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/partner-logo/$partnerId': {
@@ -1606,6 +1626,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAvatarBrandIdRoute: ApiAvatarBrandIdRoute,
   ApiEventBannerEventIdRoute: ApiEventBannerEventIdRoute,
   ApiInvoiceProofIdRoute: ApiInvoiceProofIdRoute,
+  ApiMidtransNotificationRoute: ApiMidtransNotificationRoute,
   ApiPartnerLogoPartnerIdRoute: ApiPartnerLogoPartnerIdRoute,
   ApiPartnerProductPhotoIdRoute: ApiPartnerProductPhotoIdRoute,
   ApiPartnerTopupProofIdRoute: ApiPartnerTopupProofIdRoute,
