@@ -4,11 +4,7 @@ import { requireAdminUser } from './admin'
 import { resolveAppUrl } from './app-url'
 import { hashPassword } from './auth'
 import { sendMail } from './mailer'
-import {
-  deletePartnerCatalogPdf,
-  deletePartnerLogo,
-  deletePartnerProductPhoto,
-} from './storage'
+import { deletePartnerLogo, deletePartnerProductPhoto } from './storage'
 import {
   createPartnerSession,
   destroyPartnerSession,
@@ -152,7 +148,7 @@ export const setAdminPartnerDisabled = createServerFn({ method: 'POST' })
   })
 
 /**
- * Hapus partner permanen. Berkas di storage (foto produk, katalog PDF) dibersihkan
+ * Hapus partner permanen. Berkas di storage (foto produk, logo) dibersihkan
  * best-effort sesudah barisnya terhapus — kalau gagal, sisanya tidak terlihat
  * siapa pun karena key-nya berupa id yang sudah tidak ada.
  */
@@ -164,7 +160,6 @@ export const deleteAdminPartner = createServerFn({ method: 'POST' })
 
     const results = await Promise.allSettled([
       ...info.productIds.map((id) => deletePartnerProductPhoto(id)),
-      ...(info.hadCatalog ? [deletePartnerCatalogPdf(data.id)] : []),
       ...(info.hadLogo ? [deletePartnerLogo(data.id)] : []),
     ])
     const failed = results.filter((r) => r.status === 'rejected').length

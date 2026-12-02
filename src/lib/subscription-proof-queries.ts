@@ -35,7 +35,7 @@ export async function loadSubscriptionProof(
   if (!row) return null
   if (!canViewSubscriptionProof(viewer, row)) return null
 
-  // Pengajuan baru: file ada di Blobs.
+  // Pengajuan baru: file ada di R2 (bucket private).
   if (row.paymentProofStored) return getPaymentProof(subscriptionId)
 
   // Pengajuan lama: masih base64 di kolom database.

@@ -1,4 +1,3 @@
-import { getStore } from '@netlify/blobs'
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -8,11 +7,7 @@ import {
 } from '@aws-sdk/client-s3'
 import { detectAvatarContentType } from './avatar-validation'
 import { detectPaymentProofContentType } from './payment-proof'
-import {
-  LEGACY_BLOB_STORES,
-  LEGACY_PAYMENT_PROOF_KEYS,
-  R2_KEYS,
-} from './storage-keys'
+import { R2_KEYS } from './storage-keys'
 import type { AvatarContentType } from './avatar-validation'
 import type { PaymentProofContentType } from './payment-proof'
 import type { R2BucketKind } from './storage-keys'
@@ -28,11 +23,6 @@ import type { R2BucketKind } from './storage-keys'
  * - R2_PRIVATE_BUCKET: bukti transfer langganan, bukti bayar tagihan, bukti
  *   top up. Hanya lewat route yang cek login + kepemilikan.
  * Tata letak key ada di `storage-keys.ts`.
- *
- * MASA TRANSISI: file lama masih ada di Netlify Blobs (dan foto produk lama
- * di bucket R2_BUCKET lama). Baca jatuh ke lokasi lama kalau file belum ada di
- * R2; hapus membersihkan keduanya. Setelah `scripts/migrate-storage-to-r2.ts`
- * dijalankan, hapus bagian LEGACY di bawah beserta `@netlify/blobs`.
  *
  * JANGAN di-import dari komponen/halaman: cuma dari handler server function
  * (`*-functions.ts`) dan route `src/routes/api/*`.
@@ -135,56 +125,6 @@ function toFile<T extends string>(
   return { data, contentType }
 }
 
-// --- LEGACY: lokasi lama (hapus setelah migrasi) ---------------------------
-
-function legacyBlobStore(name: string) {
-  return getStore({ name, consistency: 'strong', region: 'us-east-2' })
-}
-
-async function legacyBlobGet(
-  store: string,
-  key: string,
-): Promise<Uint8Array | null> {
-  // Overload `type: 'blob'` dipakai karena tipe `arrayBuffer`-nya tidak
-  // mencantumkan `null`, padahal key yang tidak ada mengembalikan null.
-  const result = await legacyBlobStore(store).getWithMetadata(key, {
-    type: 'blob',
-  })
-  if (!result) return null
-  return new Uint8Array(await result.data.arrayBuffer())
-}
-
-async function legacyBlobDelete(store: string, key: string): Promise<void> {
-  await legacyBlobStore(store).delete(key)
-}
-
-/** Bucket R2 lama untuk foto produk/variasi, kalau masih diset dan berbeda. */
-function legacyR2Bucket(): string | null {
-  const legacy = process.env.R2_BUCKET
-  if (!legacy) return null
-  const cfg = r2Config()
-  if (legacy === cfg.publicBucket || legacy === cfg.privateBucket) return null
-  return legacy
-}
-
-type Legacy =
-  { kind: 'blob'; store: string; key: string } | { kind: 'r2'; key: string }
-
-async function legacyGet(legacy: Legacy): Promise<Uint8Array | null> {
-  if (legacy.kind === 'blob') return legacyBlobGet(legacy.store, legacy.key)
-  const bucket = legacyR2Bucket()
-  return bucket ? r2GetBytes(bucket, legacy.key) : null
-}
-
-async function legacyDelete(legacy: Legacy): Promise<void> {
-  if (legacy.kind === 'blob') {
-    await legacyBlobDelete(legacy.store, legacy.key)
-    return
-  }
-  const bucket = legacyR2Bucket()
-  if (bucket) await r2Delete(bucket, legacy.key)
-}
-
 // --- Operasi umum ----------------------------------------------------------
 
 async function putFile(
@@ -199,31 +139,16 @@ async function putFile(
 async function getFileBytes(
   kind: R2BucketKind,
   key: string,
-  legacy: Legacy,
 ): Promise<Uint8Array | null> {
-  const bytes = await r2GetBytes(bucketName(kind), key)
-  if (bytes) return bytes
-  return legacyGet(legacy)
+  return r2GetBytes(bucketName(kind), key)
 }
 
-async function deleteFile(
-  kind: R2BucketKind,
-  key: string,
-  legacy: Legacy,
-): Promise<void> {
+async function deleteFile(kind: R2BucketKind, key: string): Promise<void> {
   await r2Delete(bucketName(kind), key)
-  // Hapus juga salinan lama supaya script migrasi tidak menghidupkannya lagi.
-  await legacyDelete(legacy)
 }
 
 // --- Foto brand (publik) ---------------------------------------------------
 // Key = brandId, jadi menimpa foto tidak meninggalkan file yatim.
-
-const avatarLegacy = (brandId: string): Legacy => ({
-  kind: 'blob',
-  store: LEGACY_BLOB_STORES.avatars,
-  key: brandId,
-})
 
 export async function putAvatar(
   brandId: string,
@@ -236,16 +161,12 @@ export async function putAvatar(
 export async function getAvatar(
   brandId: string,
 ): Promise<{ data: ArrayBuffer; contentType: AvatarContentType } | null> {
-  const bytes = await getFileBytes(
-    'public',
-    R2_KEYS.avatar(brandId),
-    avatarLegacy(brandId),
-  )
+  const bytes = await getFileBytes('public', R2_KEYS.avatar(brandId))
   return toFile(bytes, detectAvatarContentType)
 }
 
 export async function deleteAvatar(brandId: string): Promise<void> {
-  await deleteFile('public', R2_KEYS.avatar(brandId), avatarLegacy(brandId))
+  await deleteFile('public', R2_KEYS.avatar(brandId))
 }
 
 // --- Bukti transfer langganan PRO (PRIVAT) ---------------------------------
@@ -253,12 +174,6 @@ export async function deleteAvatar(brandId: string): Promise<void> {
 // JANGAN pernah disajikan tanpa cek login + kepemilikan (lihat
 // `subscription-proof-queries.ts` dan route `/api/subscription-proof/$id`).
 // Key = id baris `subscriptions`, karena satu user bisa punya beberapa pengajuan.
-
-const subscriptionProofLegacy = (subscriptionId: string): Legacy => ({
-  kind: 'blob',
-  store: LEGACY_BLOB_STORES.paymentProofs,
-  key: LEGACY_PAYMENT_PROOF_KEYS.subscription(subscriptionId),
-})
 
 export async function putPaymentProof(
   subscriptionId: string,
@@ -279,7 +194,6 @@ export async function getPaymentProof(
   const bytes = await getFileBytes(
     'private',
     R2_KEYS.subscriptionProof(subscriptionId),
-    subscriptionProofLegacy(subscriptionId),
   )
   return toFile(bytes, detectPaymentProofContentType)
 }
@@ -287,23 +201,13 @@ export async function getPaymentProof(
 export async function deletePaymentProof(
   subscriptionId: string,
 ): Promise<void> {
-  await deleteFile(
-    'private',
-    R2_KEYS.subscriptionProof(subscriptionId),
-    subscriptionProofLegacy(subscriptionId),
-  )
+  await deleteFile('private', R2_KEYS.subscriptionProof(subscriptionId))
 }
 
 // --- Bukti bayar tagihan partner (PRIVAT) ----------------------------------
 //
 // Hanya partner pemilik tagihan dan jastiper yang ditagih yang boleh melihat
 // (route `/api/invoice-proof/$id`).
-
-const invoiceProofLegacy = (invoiceId: string): Legacy => ({
-  kind: 'blob',
-  store: LEGACY_BLOB_STORES.paymentProofs,
-  key: LEGACY_PAYMENT_PROOF_KEYS.invoice(invoiceId),
-})
 
 export async function putInvoiceProof(
   invoiceId: string,
@@ -316,31 +220,17 @@ export async function putInvoiceProof(
 export async function getInvoiceProof(
   invoiceId: string,
 ): Promise<{ data: ArrayBuffer; contentType: PaymentProofContentType } | null> {
-  const bytes = await getFileBytes(
-    'private',
-    R2_KEYS.invoiceProof(invoiceId),
-    invoiceProofLegacy(invoiceId),
-  )
+  const bytes = await getFileBytes('private', R2_KEYS.invoiceProof(invoiceId))
   return toFile(bytes, detectPaymentProofContentType)
 }
 
 export async function deleteInvoiceProof(invoiceId: string): Promise<void> {
-  await deleteFile(
-    'private',
-    R2_KEYS.invoiceProof(invoiceId),
-    invoiceProofLegacy(invoiceId),
-  )
+  await deleteFile('private', R2_KEYS.invoiceProof(invoiceId))
 }
 
 // --- Bukti transfer top up saldo partner (PRIVAT) --------------------------
 //
 // Hanya admin ALAKA yang boleh melihat (route `/api/partner-topup-proof/$id`).
-
-const topupProofLegacy = (topupId: string): Legacy => ({
-  kind: 'blob',
-  store: LEGACY_BLOB_STORES.paymentProofs,
-  key: LEGACY_PAYMENT_PROOF_KEYS.topup(topupId),
-})
 
 export async function putTopupProof(
   topupId: string,
@@ -353,30 +243,16 @@ export async function putTopupProof(
 export async function getTopupProof(
   topupId: string,
 ): Promise<{ data: ArrayBuffer; contentType: PaymentProofContentType } | null> {
-  const bytes = await getFileBytes(
-    'private',
-    R2_KEYS.topupProof(topupId),
-    topupProofLegacy(topupId),
-  )
+  const bytes = await getFileBytes('private', R2_KEYS.topupProof(topupId))
   return toFile(bytes, detectPaymentProofContentType)
 }
 
 export async function deleteTopupProof(topupId: string): Promise<void> {
-  await deleteFile(
-    'private',
-    R2_KEYS.topupProof(topupId),
-    topupProofLegacy(topupId),
-  )
+  await deleteFile('private', R2_KEYS.topupProof(topupId))
 }
 
 // --- Banner event kalender (publik) ----------------------------------------
 // Key = id event di tabel `calendar_event`. Format sama dengan avatar.
-
-const calendarBannerLegacy = (eventId: string): Legacy => ({
-  kind: 'blob',
-  store: LEGACY_BLOB_STORES.calendarBanners,
-  key: eventId,
-})
 
 export async function putCalendarBanner(
   eventId: string,
@@ -389,25 +265,16 @@ export async function putCalendarBanner(
 export async function getCalendarBanner(
   eventId: string,
 ): Promise<{ data: ArrayBuffer; contentType: AvatarContentType } | null> {
-  const bytes = await getFileBytes(
-    'public',
-    R2_KEYS.calendarBanner(eventId),
-    calendarBannerLegacy(eventId),
-  )
+  const bytes = await getFileBytes('public', R2_KEYS.calendarBanner(eventId))
   return toFile(bytes, detectAvatarContentType)
 }
 
 export async function deleteCalendarBanner(eventId: string): Promise<void> {
-  await deleteFile(
-    'public',
-    R2_KEYS.calendarBanner(eventId),
-    calendarBannerLegacy(eventId),
-  )
+  await deleteFile('public', R2_KEYS.calendarBanner(eventId))
 }
 
 // --- Foto produk & variasi partner (publik) --------------------------------
-// Key = id baris `partner_products` / id nilai opsi variasi. Lokasi lama:
-// bucket R2_BUCKET dengan key yang sama.
+// Key = id baris `partner_products` / id nilai opsi variasi.
 
 export async function putPartnerProductPhoto(
   productId: string,
@@ -426,7 +293,7 @@ export async function getPartnerProductPhoto(
   productId: string,
 ): Promise<{ data: ArrayBuffer; contentType: AvatarContentType } | null> {
   const key = R2_KEYS.partnerProductPhoto(productId)
-  const bytes = await getFileBytes('public', key, { kind: 'r2', key })
+  const bytes = await getFileBytes('public', key)
   return toFile(bytes, detectAvatarContentType)
 }
 
@@ -434,7 +301,7 @@ export async function deletePartnerProductPhoto(
   productId: string,
 ): Promise<void> {
   const key = R2_KEYS.partnerProductPhoto(productId)
-  await deleteFile('public', key, { kind: 'r2', key })
+  await deleteFile('public', key)
 }
 
 export async function putPartnerVariantPhoto(
@@ -454,7 +321,7 @@ export async function getPartnerVariantPhoto(
   optionValueId: string,
 ): Promise<{ data: ArrayBuffer; contentType: AvatarContentType } | null> {
   const key = R2_KEYS.partnerVariantPhoto(optionValueId)
-  const bytes = await getFileBytes('public', key, { kind: 'r2', key })
+  const bytes = await getFileBytes('public', key)
   return toFile(bytes, detectAvatarContentType)
 }
 
@@ -462,17 +329,11 @@ export async function deletePartnerVariantPhoto(
   optionValueId: string,
 ): Promise<void> {
   const key = R2_KEYS.partnerVariantPhoto(optionValueId)
-  await deleteFile('public', key, { kind: 'r2', key })
+  await deleteFile('public', key)
 }
 
 // --- Logo partner (publik) -------------------------------------------------
 // Key = id partner. Format sama dengan avatar (WebP/JPEG persegi).
-
-const partnerLogoLegacy = (partnerId: string): Legacy => ({
-  kind: 'blob',
-  store: LEGACY_BLOB_STORES.partnerLogos,
-  key: partnerId,
-})
 
 export async function putPartnerLogo(
   partnerId: string,
@@ -485,30 +346,10 @@ export async function putPartnerLogo(
 export async function getPartnerLogo(
   partnerId: string,
 ): Promise<{ data: ArrayBuffer; contentType: AvatarContentType } | null> {
-  const bytes = await getFileBytes(
-    'public',
-    R2_KEYS.partnerLogo(partnerId),
-    partnerLogoLegacy(partnerId),
-  )
+  const bytes = await getFileBytes('public', R2_KEYS.partnerLogo(partnerId))
   return toFile(bytes, detectAvatarContentType)
 }
 
 export async function deletePartnerLogo(partnerId: string): Promise<void> {
-  await deleteFile(
-    'public',
-    R2_KEYS.partnerLogo(partnerId),
-    partnerLogoLegacy(partnerId),
-  )
-}
-
-// --- Katalog PDF partner (LEGACY, tidak dipindah ke R2) --------------------
-//
-// Unggah PDF sudah diganti link katalog (`partners.catalog_url`). Hanya fungsi
-// hapus yang dipertahankan, untuk membersihkan berkas lama di Blobs (key = id
-// partner) saat partner dihapus. Hapus fungsi ini bersama bagian LEGACY.
-
-export async function deletePartnerCatalogPdf(
-  partnerId: string,
-): Promise<void> {
-  await legacyBlobDelete(LEGACY_BLOB_STORES.partnerCatalogPdfs, partnerId)
+  await deleteFile('public', R2_KEYS.partnerLogo(partnerId))
 }
