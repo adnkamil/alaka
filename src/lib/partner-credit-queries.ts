@@ -55,7 +55,7 @@ export async function postCreditEntry(
   return { id: row.id, balanceAfter }
 }
 
-/** Kunci baris top up yang masih `pending`, atau lempar error berpesan jelas. */
+/** Kunci top up manual yang masih `pending` (untuk admin), atau lempar error berpesan jelas. */
 async function lockPendingTopup(tx: OrderTx, topupId: string) {
   const topup = await tx
     .select()
@@ -70,6 +70,9 @@ async function lockPendingTopup(tx: OrderTx, topupId: string) {
         ? 'Top up ini sudah disetujui.'
         : 'Top up ini sudah ditolak.',
     )
+  }
+  if (topup.method !== 'manual_qris') {
+    throw new Error('Top up Midtrans diverifikasi otomatis, bukan oleh admin.')
   }
   return topup
 }

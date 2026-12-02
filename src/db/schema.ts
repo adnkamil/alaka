@@ -435,8 +435,15 @@ export const subscriptions = pgTable(
       .default(false),
     /** Catatan dari user, mis. "transfer dari rekening istri". */
     paymentNote: text('payment_note'),
-    /** Tanggal user mengaku transfer. */
+    /** Tanggal user mengaku transfer (manual) / Midtrans melaporkan lunas. */
     paidAt: timestamp('paid_at', { withTimezone: true }),
+    // --- Pembayaran Midtrans (null untuk pengajuan manual lama) ---
+    /** order_id Midtrans (`PRO-<id>`). Terisi = diverifikasi otomatis, bukan admin. */
+    externalId: varchar('external_id'),
+    /** Token Snap untuk melanjutkan pembayaran yang belum selesai. */
+    snapToken: varchar('snap_token'),
+    /** Batas waktu pembayaran Snap; lewat dari ini baris pending dianggap kedaluwarsa. */
+    paymentExpiresAt: timestamp('payment_expires_at', { withTimezone: true }),
     // --- Hasil verifikasi manual admin (diisi di fase admin) ---
     reviewedBy: uuid('reviewed_by').references(() => users.id, {
       onDelete: 'set null',
@@ -454,6 +461,7 @@ export const subscriptions = pgTable(
     index('subscriptions_user_created_idx').on(table.userId, table.createdAt),
     index('subscriptions_brand_created_idx').on(table.brandId, table.createdAt),
     index('subscriptions_status_idx').on(table.status),
+    uniqueIndex('subscriptions_external_id_unique').on(table.externalId),
     // Maksimal satu pengajuan `pending` per BRAND (semua anggota brand berbagi
     // satu langganan). Yang per-user di bawah dibiarkan sampai tahap contract.
     uniqueIndex('subscriptions_pending_per_brand_unique')
@@ -1697,12 +1705,12 @@ export const invoiceLines = pgTable(
 
 // ---------------------------------------------------------------------------
 // SALDO KREDIT PARTNER
-// Partner top up saldo (sekarang QRIS manual yang diverifikasi admin, nanti
-// payment gateway). Saldo dipakai membayar biaya admin ALAKA yang dipotong
+// Partner top up saldo lewat Midtrans (dulu QRIS manual yang diverifikasi
+// admin). Saldo dipakai membayar biaya admin ALAKA yang dipotong
 // saat tagihan partner lunas. Saldo tidak bisa ditarik.
 // ---------------------------------------------------------------------------
 
-/** Cara top up. `midtrans` disiapkan untuk payment gateway, belum dipakai. */
+/** Cara top up. `manual_qris` hanya untuk data lama; top up baru lewat `midtrans`. */
 export const partnerTopupMethodEnum = pgEnum('partner_topup_method', [
   'manual_qris',
   'midtrans',
@@ -1733,6 +1741,10 @@ export const partnerTopups = pgTable(
     status: partnerTopupStatusEnum().notNull().default('pending'),
     /** Id transaksi di payment gateway (order_id Midtrans). Null untuk manual. */
     externalId: varchar('external_id'),
+    /** Token Snap untuk melanjutkan pembayaran yang belum selesai. */
+    snapToken: varchar('snap_token'),
+    /** Batas waktu pembayaran Snap; lewat dari ini baris pending dianggap kedaluwarsa. */
+    paymentExpiresAt: timestamp('payment_expires_at', { withTimezone: true }),
     /** Bukti transfer ada di Blobs (store `payment-proofs`, key = id top up). */
     paymentProofStored: boolean('payment_proof_stored')
       .notNull()
@@ -1758,10 +1770,10 @@ export const partnerTopups = pgTable(
     ),
     index('partner_topups_status_idx').on(table.status),
     uniqueIndex('partner_topups_external_id_unique').on(table.externalId),
-    // Top up manual: maksimal satu yang menunggu verifikasi per partner.
-    uniqueIndex('partner_topups_pending_manual_unique')
+    // Maksimal satu top up yang menunggu (verifikasi admin / pembayaran) per partner.
+    uniqueIndex('partner_topups_pending_unique')
       .on(table.partnerId)
-      .where(sql`status = 'pending' and method = 'manual_qris'`),
+      .where(sql`status = 'pending'`),
     check('partner_topups_amount_min', sql`${table.amount} >= 10000`),
   ],
 )

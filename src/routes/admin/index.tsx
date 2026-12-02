@@ -163,7 +163,10 @@ function AdminDashboardPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const pending = subscriptions.filter((s) => s.status === 'pending')
+  // Pembayaran Midtrans yang belum selesai tidak perlu ditinjau admin.
+  const pending = subscriptions.filter(
+    (s) => s.status === 'pending' && !s.externalId,
+  )
   const active = subscriptions.filter((s) => s.status === 'active')
   const visible =
     tab === 'pending' ? pending : tab === 'active' ? active : subscriptions
@@ -414,7 +417,7 @@ function SubscriptionTableRow({
               className="flex items-center gap-1 text-[13px] font-semibold"
             />
           )}
-          {sub.status === 'pending' && (
+          {sub.status === 'pending' && !sub.externalId && (
             <>
               <button
                 type="button"
@@ -529,7 +532,7 @@ function SubscriptionCard({
         <PaymentProofViewer src={paymentProofUrl(sub.id)} />
       )}
 
-      {sub.status === 'pending' && (
+      {sub.status === 'pending' && !sub.externalId && (
         <div className="mt-4 flex gap-2">
           <button
             type="button"

@@ -10,9 +10,11 @@ import UnderlineTabs from '../../components/ui/UnderlineTabs'
 import { formatWibDateTime } from '../../lib/event-slot'
 import { formatInvoiceNumber } from '../../lib/invoice-rules'
 import {
+  confirmPartnerTopupPayment,
   fetchPartnerCreditOverview,
-  submitPartnerTopup,
+  startPartnerTopupPayment,
 } from '../../lib/partner-credit-functions'
+import { paySnap } from '../../lib/midtrans-snap'
 import type {
   PartnerCreditEntry,
   PartnerTopupRow,
@@ -35,26 +37,45 @@ const TOPUP_STATUS_COLOR: Record<PartnerTopupRow['status'], string> = {
 
 /**
  * Saldo kredit partner: dipakai membayar biaya admin ALAKA yang dipotong saat
- * tagihan lunas. Diisi lewat top up QRIS (diverifikasi admin). Tidak bisa ditarik.
+ * tagihan lunas. Diisi lewat top up Midtrans (masuk otomatis setelah lunas).
+ * Tidak bisa ditarik.
  */
 function PartnerCreditPage() {
   const queryClient = useQueryClient()
   const [view, setView] = useState<View>('mutasi')
   const [topupOpen, setTopupOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
-  const { t, intlLocale } = usePartnerI18n()
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState<string | null>(null)
+  const { t, intlLocale, errorMessage } = usePartnerI18n()
   const cr = t.credit
   const { data, isLoading, error } = useQuery({
     queryKey: CREDIT_KEY,
     queryFn: () => fetchPartnerCreditOverview(),
   })
 
-  async function handleTopup(value: { amount: number; paymentProofImage: string }) {
-    await submitPartnerTopup({ data: value })
-    await queryClient.invalidateQueries({ queryKey: CREDIT_KEY })
+  /** Buka Snap (top up baru atau lanjutan), lalu cek hasilnya di server. */
+  async function handlePay(amount: number) {
     setTopupOpen(false)
-    setToast(cr.topupSent)
+    setPaying(true)
+    setPayError(null)
+    try {
+      const checkout = await startPartnerTopupPayment({ data: { amount } })
+      const snapResult = await paySnap(checkout)
+      const { outcome } = await confirmPartnerTopupPayment({ data: { id: checkout.id } })
+      await queryClient.invalidateQueries({ queryKey: CREDIT_KEY })
+      if (outcome === 'paid') setToast(cr.topupPaid)
+      else if (outcome === 'failed') setPayError(cr.topupFailed)
+      else if (snapResult !== 'closed') setToast(cr.topupNotFinished)
+    } catch (err) {
+      setPayError(errorMessage(err, cr.payFailed))
+    } finally {
+      setPaying(false)
+    }
   }
+
+  const pendingTopup = data?.pendingTopup ?? null
+  const awaitingPayment = pendingTopup?.method === 'midtrans' ? pendingTopup : null
 
   const balance = data ? Number(data.balance) : null
 
@@ -96,11 +117,12 @@ function PartnerCreditPage() {
                 type="button"
                 className="app-btn-primary shrink-0"
                 style={{ minHeight: 40, fontSize: 13 }}
-                disabled={data.pendingTopup !== null}
+                // Top up manual lama yang menunggu admin mengunci top up baru.
+                disabled={paying || (pendingTopup !== null && !awaitingPayment)}
                 onClick={() => setTopupOpen(true)}
               >
                 <Plus size={16} />
-                {cr.topup}
+                {paying ? cr.opening : cr.topup}
               </button>
             </div>
             {balance < 0 && (
@@ -108,14 +130,43 @@ function PartnerCreditPage() {
                 {cr.negativeNote}
               </p>
             )}
-            {data.pendingTopup && (
+            {payError && (
+              <p role="alert" className="text-xs" style={{ color: 'var(--app-danger)' }}>
+                {payError}
+              </p>
+            )}
+            {awaitingPayment && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs"
+                style={{ background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }}
+              >
+                <span>
+                  {cr.pendingPayment(
+                    formatRupiah(awaitingPayment.amount),
+                    awaitingPayment.paymentExpiresAt
+                      ? formatWibDateTime(awaitingPayment.paymentExpiresAt, intlLocale)
+                      : '—',
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="font-semibold disabled:opacity-50"
+                  style={{ color: 'var(--app-accent)' }}
+                  disabled={paying}
+                  onClick={() => handlePay(awaitingPayment.amount)}
+                >
+                  {cr.continuePayment}
+                </button>
+              </div>
+            )}
+            {pendingTopup && !awaitingPayment && (
               <p
                 className="rounded-xl px-3 py-2 text-xs"
                 style={{ background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }}
               >
                 {cr.pendingTopup(
-                  formatRupiah(data.pendingTopup.amount),
-                  formatWibDateTime(data.pendingTopup.createdAt, intlLocale),
+                  formatRupiah(pendingTopup.amount),
+                  formatWibDateTime(pendingTopup.createdAt, intlLocale),
                 )}
               </p>
             )}
@@ -140,7 +191,7 @@ function PartnerCreditPage() {
       )}
 
       {topupOpen && (
-        <PartnerTopupModal onClose={() => setTopupOpen(false)} onSubmit={handleTopup} />
+        <PartnerTopupModal onClose={() => setTopupOpen(false)} onPay={handlePay} />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </main>
@@ -224,10 +275,21 @@ function EntryList({ entries }: { entries: Array<PartnerCreditEntry> }) {
 function TopupList({ topups }: { topups: Array<PartnerTopupRow> }) {
   const { t, intlLocale } = usePartnerI18n()
   const cr = t.credit
-  const statusLabel: Record<PartnerTopupRow['status'], string> = {
-    pending: cr.statusPending,
-    approved: cr.statusApproved,
-    rejected: cr.statusRejected,
+  function statusOf(topup: PartnerTopupRow): { label: string; color: string } {
+    if (topup.method === 'midtrans' && topup.status === 'pending') {
+      return topup.expired
+        ? { label: cr.statusExpired, color: 'var(--app-text-mute)' }
+        : { label: cr.statusAwaitingPayment, color: TOPUP_STATUS_COLOR.pending }
+    }
+    const label =
+      topup.status === 'pending'
+        ? cr.statusPending
+        : topup.status === 'approved'
+          ? cr.statusApproved
+          : topup.method === 'midtrans'
+            ? cr.statusFailed
+            : cr.statusRejected
+    return { label, color: TOPUP_STATUS_COLOR[topup.status] }
   }
   if (topups.length === 0) {
     return (
@@ -239,6 +301,7 @@ function TopupList({ topups }: { topups: Array<PartnerTopupRow> }) {
   return (
     <ul className="app-card divide-y" style={{ borderColor: 'var(--app-border)' }}>
       {topups.map((topup) => {
+        const status = statusOf(topup)
         return (
           <li
             key={topup.id}
@@ -258,9 +321,9 @@ function TopupList({ topups }: { topups: Array<PartnerTopupRow> }) {
             </div>
             <span
               className="shrink-0 text-xs font-semibold"
-              style={{ color: TOPUP_STATUS_COLOR[topup.status] }}
+              style={{ color: status.color }}
             >
-              {statusLabel[topup.status]}
+              {status.label}
             </span>
           </li>
         )

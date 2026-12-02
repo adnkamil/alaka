@@ -174,6 +174,18 @@ const EXACT: Record<string, string> = {
   'Top up tidak ditemukan.': 'Top up not found.',
   'Top up ini sudah disetujui.': 'This top up has already been approved.',
   'Top up ini sudah ditolak.': 'This top up has already been rejected.',
+  'Kamu masih punya top up yang menunggu verifikasi admin.':
+    'You still have a top up waiting for admin verification.',
+  'Top up sedang dibuat di perangkat lain. Coba lagi sebentar.':
+    'A top up is being created on another device. Try again shortly.',
+  'Pembayaran online belum dikonfigurasi. Hubungi admin ALAKA.':
+    'Online payment is not set up yet. Contact the ALAKA admin.',
+  'Gagal membuat pembayaran. Coba lagi sebentar lagi.':
+    'Could not create the payment. Try again shortly.',
+  'Gagal mengecek status pembayaran.': 'Could not check the payment status.',
+  'Gagal memuat halaman pembayaran. Periksa koneksi lalu coba lagi.':
+    'Could not load the payment page. Check your connection and try again.',
+  'Halaman pembayaran tidak tersedia.': 'The payment page is not available.',
 
   // Cek pesanan
   'Submit ini sudah dicek.': 'This submission has already been checked.',

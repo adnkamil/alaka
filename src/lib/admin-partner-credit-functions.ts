@@ -24,13 +24,13 @@ export type AdminPartnerTopupRow = {
   reviewedAt: Date | null
 }
 
-/** Daftar top up partner per status, terbaru dulu. */
+/** Daftar top up partner per status, terbaru dulu. Tab pending hanya top up manual. */
 export const fetchAdminPartnerTopups = createServerFn({ method: 'GET' })
   .validator(z.object({ status: topupStatusSchema }))
   .handler(async ({ data }): Promise<Array<AdminPartnerTopupRow>> => {
     await requireAdminUser()
     const { db } = await import('../db')
-    const { desc, eq } = await import('drizzle-orm')
+    const { and, desc, eq } = await import('drizzle-orm')
     const { partnerTopups, partners } = await import('../db/schema')
     const rows = await db
       .select({
@@ -46,7 +46,13 @@ export const fetchAdminPartnerTopups = createServerFn({ method: 'GET' })
       })
       .from(partnerTopups)
       .innerJoin(partners, eq(partners.id, partnerTopups.partnerId))
-      .where(eq(partnerTopups.status, data.status))
+      .where(
+        and(
+          eq(partnerTopups.status, data.status),
+          // Top up Midtrans yang belum dibayar bukan urusan admin.
+          data.status === 'pending' ? eq(partnerTopups.method, 'manual_qris') : undefined,
+        ),
+      )
       .orderBy(desc(partnerTopups.createdAt))
       .limit(200)
     return rows.map((r) => ({ ...r, amount: Number(r.amount) }))

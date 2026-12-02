@@ -37,7 +37,12 @@ const GUARDED: Array<{ file: string; fn: string; action: BrandAction }> = [
   },
   {
     file: 'lib/subscription-functions.ts',
-    fn: 'submitSubscriptionRequest',
+    fn: 'startSubscriptionPayment',
+    action: 'subscription.manage',
+  },
+  {
+    file: 'lib/subscription-functions.ts',
+    fn: 'confirmSubscriptionPayment',
     action: 'subscription.manage',
   },
   {

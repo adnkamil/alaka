@@ -421,6 +421,13 @@
       "when": 1795773004487,
       "tag": "0059_event_booths",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796223435450,
+      "tag": "0060_midtrans",
+      "breakpoints": true
     }
   ]
 }
