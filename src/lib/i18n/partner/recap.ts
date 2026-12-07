@@ -13,11 +13,6 @@ const en = {
   summary: (pcs: number, status: string) =>
     `${pcs} pcs to prepare · Status: ${status}`,
   backToEvent: 'Back to event',
-  filterLabel: 'Recap filter',
-  all: 'All',
-  singleItems: 'Single items',
-  bundle: (name: string) => `Bundle: ${name}`,
-  single: 'Single',
   loadFailed: 'Could not load the recap.',
   empty: 'No items to show yet.',
   searchProduct: 'Search product name',
@@ -26,9 +21,12 @@ const en = {
   colProduct: 'Product',
   colVariation: 'Variation',
   colSize: 'Size',
-  colSource: 'Source',
-  colQty: 'Qty',
-  colPerJastiper: 'Per jastiper',
+  colRequested: 'Qty requested',
+  colProvided: 'Qty provided',
+  colJastipers: 'Jastipers',
+  jastiperCount: (n: number) => `${n} jastiper${n === 1 ? '' : 's'}`,
+  requestedShort: 'Requested',
+  providedShort: 'Provided',
 }
 
 const id: typeof en = {
@@ -41,11 +39,6 @@ const id: typeof en = {
   },
   summary: (pcs, status) => `${pcs} pcs untuk disiapkan · Status: ${status}`,
   backToEvent: 'Kembali ke event',
-  filterLabel: 'Filter rekap',
-  all: 'Semua',
-  singleItems: 'Barang satuan',
-  bundle: (name) => `Paket: ${name}`,
-  single: 'Satuan',
   loadFailed: 'Gagal memuat rekap.',
   empty: 'Belum ada barang untuk ditampilkan.',
   searchProduct: 'Cari nama produk',
@@ -54,9 +47,12 @@ const id: typeof en = {
   colProduct: 'Produk',
   colVariation: 'Variasi',
   colSize: 'Ukuran',
-  colSource: 'Sumber',
-  colQty: 'Qty',
-  colPerJastiper: 'Per jastiper',
+  colRequested: 'Qty diminta',
+  colProvided: 'Qty disediakan',
+  colJastipers: 'Jastiper',
+  jastiperCount: (n) => `${n} jastiper`,
+  requestedShort: 'Diminta',
+  providedShort: 'Disediakan',
 }
 
 export default { en, id }

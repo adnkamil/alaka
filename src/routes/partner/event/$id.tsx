@@ -24,6 +24,10 @@ import { hasBankAccount } from '../../../lib/invoice-rules'
 import type { PartnerSubmitRow } from '../../../lib/partner-submit-list'
 import PartnerSlotSection from '../../../components/PartnerSlotSection'
 import PartnerRevenueCard from '../../../components/PartnerRevenueCard'
+import {
+  NoJastiperState,
+  NoProductsAlert,
+} from '../../../components/PartnerEventEmptyStates'
 import PartnerProductVariantStock, {
   hasVariantOptions,
   stockSummary,
@@ -540,6 +544,7 @@ function PartnerEventDetailPage() {
   const productPager = useClientPager(filteredProducts)
 
   const status = partnerEventStatus(event, todayIsoDateInAppTimeZone())
+  const showNoProducts = products.length === 0 && !event.isEnded
   const totalOrders = participants.reduce((sum, p) => sum + p.orderCount, 0)
 
   async function handleSetEnded(ended: boolean) {
@@ -724,6 +729,7 @@ function PartnerEventDetailPage() {
           </div>
         </div>
 
+        {showNoProducts && <NoProductsAlert eventId={id} />}
 
         <UnderlineTabs
           ariaLabel={d.contentTabs}
@@ -914,9 +920,7 @@ function PartnerEventDetailPage() {
           <section className="flex flex-col gap-2.5">
             <PartnerSubmitReview calendarEventId={id} barOnly />
             {participants.length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-                {d.noJastiper}
-              </p>
+              <NoJastiperState eventId={id} hasProducts={products.length > 0} />
             ) : (
               <>
                 {slotEnabled && (
@@ -1162,11 +1166,10 @@ function PartnerEventDetailPage() {
           </aside>
 
           <div className="flex min-w-0 flex-col gap-4">
+            {showNoProducts && <NoProductsAlert eventId={id} />}
             <PartnerSubmitReview calendarEventId={id} barOnly />
             {participants.length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-                {d.noJastiper}
-              </p>
+              <NoJastiperState eventId={id} hasProducts={products.length > 0} />
             ) : (
               <>
                 {slotEnabled && (

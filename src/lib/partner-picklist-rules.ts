@@ -5,68 +5,57 @@ export type PicklistSourceRow = {
   productName: string
   size: string | null
   variation: string | null
-  /** null = barang satuan. Selain itu id aturan paket. */
-  ruleId: string | null
-  ruleName: string | null
   brandName: string
   qty: number
+  /** true = baris ini sudah disetujui (disediakan) partner. */
+  provided: boolean
 }
 
 export type PicklistRow = {
   productName: string
   size: string | null
   variation: string | null
-  ruleId: string | null
-  ruleName: string | null
-  total: number
-  byJastiper: Array<{ brandName: string; qty: number }>
+  /** Qty yang diminta semua jastiper. */
+  requested: number
+  /** Qty yang sudah disetujui (disediakan) partner. */
+  provided: number
+  /** Nama jastiper yang memesan barang ini, urut abjad. */
+  jastipers: Array<string>
 }
 
 /**
- * Jumlahkan qty per produk, ukuran, variasi, dan sumbernya (satuan atau aturan
- * paket tertentu). Hasilnya diurutkan supaya mudah dibaca saat menyiapkan barang.
- * `ruleFilter`: null = semua; "satuan" = hanya satuan; id = hanya aturan itu.
+ * Jumlahkan qty per produk, ukuran, dan variasi, tanpa membedakan satuan atau
+ * paket. Hasilnya diurutkan supaya mudah dibaca saat menyiapkan barang.
  */
-export function buildPicklist(
-  rows: Array<PicklistSourceRow>,
-  ruleFilter: string | null = null,
-): Array<PicklistRow> {
+export function buildPicklist(rows: Array<PicklistSourceRow>): Array<PicklistRow> {
   const map = new Map<string, PicklistRow>()
   for (const row of rows) {
-    if (ruleFilter === 'satuan' && row.ruleId !== null) continue
-    if (ruleFilter !== null && ruleFilter !== 'satuan' && row.ruleId !== ruleFilter) continue
     if (row.qty <= 0) continue
 
-    const key = [row.ruleId ?? 'satuan', row.productName, row.size ?? '', row.variation ?? ''].join('\u0001')
+    const key = [row.productName, row.size ?? '', row.variation ?? ''].join('\u0001')
     let entry = map.get(key)
     if (!entry) {
       entry = {
         productName: row.productName,
         size: row.size,
         variation: row.variation,
-        ruleId: row.ruleId,
-        ruleName: row.ruleName,
-        total: 0,
-        byJastiper: [],
+        requested: 0,
+        provided: 0,
+        jastipers: [],
       }
       map.set(key, entry)
     }
-    entry.total += row.qty
-    const jastiper = entry.byJastiper.find((j) => j.brandName === row.brandName)
-    if (jastiper) jastiper.qty += row.qty
-    else entry.byJastiper.push({ brandName: row.brandName, qty: row.qty })
+    entry.requested += row.qty
+    if (row.provided) entry.provided += row.qty
+    if (!entry.jastipers.includes(row.brandName)) entry.jastipers.push(row.brandName)
   }
 
   return [...map.values()]
-    .map((e) => ({
-      ...e,
-      byJastiper: e.byJastiper.sort((a, b) => a.brandName.localeCompare(b.brandName)),
-    }))
+    .map((e) => ({ ...e, jastipers: e.jastipers.sort((a, b) => a.localeCompare(b)) }))
     .sort(
       (a, b) =>
         a.productName.localeCompare(b.productName) ||
         (a.variation ?? '').localeCompare(b.variation ?? '', 'id') ||
-        (a.size ?? '').localeCompare(b.size ?? '', 'id') ||
-        (a.ruleName ?? '').localeCompare(b.ruleName ?? ''),
+        (a.size ?? '').localeCompare(b.size ?? '', 'id'),
     )
 }

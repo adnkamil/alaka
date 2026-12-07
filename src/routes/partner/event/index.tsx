@@ -8,6 +8,7 @@ import {
   Inbox,
   MapPin,
   Plus,
+  TriangleAlert,
 } from 'lucide-react'
 import PartnerEventStatusBadge from '../../../components/PartnerEventStatusBadge'
 import { usePartnerI18n } from '../../../components/PartnerI18n'
@@ -16,14 +17,13 @@ import Pagination from '../../../components/ui/Pagination'
 import PartnerTableToolbar from '../../../components/ui/PartnerTableToolbar'
 import SortHeader, { ariaSortOf } from '../../../components/ui/SortHeader'
 import { useTableSort } from '../../../lib/use-table-sort'
-import type { EventSortKey } from '../../../lib/partner-event-queries'
+import type { EventSortKey, PartnerEventRow } from '../../../lib/partner-event-queries'
 import type { SortState } from '../../../lib/table-sort'
 import { useDebouncedValue } from '../../../lib/use-debounced-value'
 import { DEFAULT_PAGE_SIZE } from '../../../lib/pagination'
 import { partnerEventStatus } from '../../../lib/partner-event-rules'
 import { partnerEventsPageQuery } from '../../../lib/queries'
 import { todayIsoDateInAppTimeZone } from '../../../lib/timezone'
-import type { PartnerEventRow } from '../../../lib/partner-event-queries'
 import type { PartnerEventStatus } from '../../../lib/partner-event-rules'
 
 export const Route = createFileRoute('/partner/event/')({
@@ -182,16 +182,19 @@ function PartnerEventListPage() {
                       {event.location}
                     </span>
                   </p>
-                  <div className="flex items-center justify-between pt-0.5">
-                    <span
-                      className="app-badge"
-                      style={{
-                        background: 'var(--app-success-soft)',
-                        color: 'var(--app-success)',
-                      }}
-                    >
-                      {t.event.jastiperJoined(event.participantCount)}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="app-badge"
+                        style={{
+                          background: 'var(--app-success-soft)',
+                          color: 'var(--app-success)',
+                        }}
+                      >
+                        {t.event.jastiperJoined(event.participantCount)}
+                      </span>
+                      {needsProducts(event) && <NoProductsBadge />}
+                    </div>
                     <ChevronRight
                       size={18}
                       style={{ color: 'var(--app-text-mute)' }}
@@ -234,6 +237,28 @@ function PartnerEventListPage() {
         tabs={tabs}
       />
     </>
+  )
+}
+
+/** Event yang masih berjalan/mendatang tapi belum punya produk sama sekali. */
+function needsProducts(event: PartnerEventRow) {
+  return event.productCount === 0 && !event.isEnded
+}
+
+function NoProductsBadge() {
+  const { t } = usePartnerI18n()
+  return (
+    <span
+      className="app-badge inline-flex items-center gap-1"
+      title={t.event.noProductsHint}
+      style={{
+        background: 'var(--app-warning-soft)',
+        color: 'var(--app-warning)',
+      }}
+    >
+      <TriangleAlert size={12} aria-hidden />
+      {t.event.noProducts}
+    </span>
   )
 }
 
@@ -378,7 +403,14 @@ function EventsDesktop({
                       <ImageIcon size={20} />
                     )}
                   </div>
-                  <p className="truncate text-sm font-bold">{event.name}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{event.name}</p>
+                    {needsProducts(event) && (
+                      <div className="mt-1">
+                        <NoProductsBadge />
+                      </div>
+                    )}
+                  </div>
                 </Link>
                 <span
                   className="text-[13px]"

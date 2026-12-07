@@ -90,6 +90,16 @@ const en = {
   mergedPartial: 'Partially approved',
   mergedRejected: 'Rejected',
   mergedCancelled: 'Cancelled',
+  colAction: 'Action',
+  cancelItem: 'Cancel item',
+  cancelTitle: 'Cancel this item?',
+  /** Kalimat konfirmasi dipecah di sekitar nama produk, supaya nama bisa ditebalkan. */
+  cancelConfirmBefore: (pcs: number) => `${pcs} approved pcs of `,
+  cancelConfirmAfter:
+    ' in this submission will be cancelled and the stock returns to the catalog. The jastiper can submit this item again.',
+  cancelKeep: 'Keep item',
+  cancelling: 'Cancelling...',
+  cancelFailed: 'Could not cancel the item.',
 
   // Barang pengganti
   pairWaiting: 'Waiting for check',
@@ -189,6 +199,15 @@ const id: typeof en = {
   mergedPartial: 'Disetujui sebagian',
   mergedRejected: 'Ditolak',
   mergedCancelled: 'Dibatalkan',
+  colAction: 'Aksi',
+  cancelItem: 'Batalkan',
+  cancelTitle: 'Batalkan barang ini?',
+  cancelConfirmBefore: (pcs) => `${pcs} pcs `,
+  cancelConfirmAfter:
+    ' yang sudah disetujui di submit ini akan dibatalkan dan stoknya kembali ke katalog. Jastiper bisa submit barang ini lagi.',
+  cancelKeep: 'Kembali',
+  cancelling: 'Membatalkan...',
+  cancelFailed: 'Gagal membatalkan barang.',
 
   pairWaiting: 'Menunggu dicek',
   pairApproved: 'Disetujui',

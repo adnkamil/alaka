@@ -21,9 +21,8 @@ import { Route as AppNotifikasiRouteImport } from './routes/_app/notifikasi'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCustomersRouteImport } from './routes/admin/customers'
 import { Route as AdminNotifikasiRouteImport } from './routes/admin/notifikasi'
-import { Route as AdminPartnerRouteImport } from './routes/admin/partner'
 import { Route as AdminPengaturanRouteImport } from './routes/admin/pengaturan'
-import { Route as AdminTopupPartnerRouteImport } from './routes/admin/topup-partner'
+import { Route as AdminTransaksiRouteImport } from './routes/admin/transaksi'
 import { Route as PartnerIndexRouteImport } from './routes/partner/index'
 import { Route as PartnerNotifikasiRouteImport } from './routes/partner/notifikasi'
 import { Route as PartnerProfilRouteImport } from './routes/partner/profil'
@@ -48,6 +47,8 @@ import { Route as AppTagihanPartnerInvoiceIdRouteImport } from './routes/_app/ta
 import { Route as AdminEventIndexRouteImport } from './routes/admin/event/index'
 import { Route as AdminEventEventIdRouteImport } from './routes/admin/event/$eventId'
 import { Route as AdminEventNewRouteImport } from './routes/admin/event/new'
+import { Route as AdminPartnerIndexRouteImport } from './routes/admin/partner/index'
+import { Route as AdminPartnerSaldoRouteImport } from './routes/admin/partner/saldo'
 import { Route as ApiAvatarBrandIdRouteImport } from './routes/api/avatar/$brandId'
 import { Route as ApiEventBannerEventIdRouteImport } from './routes/api/event-banner/$eventId'
 import { Route as ApiInvoiceProofIdRouteImport } from './routes/api/invoice-proof/$id'
@@ -144,19 +145,14 @@ const AdminNotifikasiRoute = AdminNotifikasiRouteImport.update({
   path: '/notifikasi',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminPartnerRoute = AdminPartnerRouteImport.update({
-  id: '/partner',
-  path: '/partner',
-  getParentRoute: () => AdminRoute,
-} as any)
 const AdminPengaturanRoute = AdminPengaturanRouteImport.update({
   id: '/pengaturan',
   path: '/pengaturan',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminTopupPartnerRoute = AdminTopupPartnerRouteImport.update({
-  id: '/topup-partner',
-  path: '/topup-partner',
+const AdminTransaksiRoute = AdminTransaksiRouteImport.update({
+  id: '/transaksi',
+  path: '/transaksi',
   getParentRoute: () => AdminRoute,
 } as any)
 const PartnerIndexRoute = PartnerIndexRouteImport.update({
@@ -278,6 +274,16 @@ const AdminEventEventIdRoute = AdminEventEventIdRouteImport.update({
 const AdminEventNewRoute = AdminEventNewRouteImport.update({
   id: '/event/new',
   path: '/event/new',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPartnerIndexRoute = AdminPartnerIndexRouteImport.update({
+  id: '/partner/',
+  path: '/partner/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPartnerSaldoRoute = AdminPartnerSaldoRouteImport.update({
+  id: '/partner/saldo',
+  path: '/partner/saldo',
   getParentRoute: () => AdminRoute,
 } as any)
 const ApiAvatarBrandIdRoute = ApiAvatarBrandIdRouteImport.update({
@@ -479,9 +485,8 @@ export interface FileRoutesByFullPath {
   '/notifikasi': typeof AppNotifikasiRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/notifikasi': typeof AdminNotifikasiRoute
-  '/admin/partner': typeof AdminPartnerRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
-  '/admin/topup-partner': typeof AdminTopupPartnerRoute
+  '/admin/transaksi': typeof AdminTransaksiRoute
   '/partner/notifikasi': typeof PartnerNotifikasiRoute
   '/partner/profil': typeof PartnerProfilRoute
   '/partner/saldo': typeof PartnerSaldoRoute
@@ -504,6 +509,7 @@ export interface FileRoutesByFullPath {
   '/tagihan-partner/$invoiceId': typeof AppTagihanPartnerInvoiceIdRoute
   '/admin/event/$eventId': typeof AdminEventEventIdRoute
   '/admin/event/new': typeof AdminEventNewRoute
+  '/admin/partner/saldo': typeof AdminPartnerSaldoRoute
   '/api/avatar/$brandId': typeof ApiAvatarBrandIdRoute
   '/api/event-banner/$eventId': typeof ApiEventBannerEventIdRoute
   '/api/invoice-proof/$id': typeof ApiInvoiceProofIdRoute
@@ -524,6 +530,7 @@ export interface FileRoutesByFullPath {
   '/kalender/': typeof AppKalenderIndexRoute
   '/profil/': typeof AppProfilIndexRoute
   '/admin/event/': typeof AdminEventIndexRoute
+  '/admin/partner/': typeof AdminPartnerIndexRoute
   '/partner/event/': typeof PartnerEventIndexRoute
   '/partner/katalog/': typeof PartnerKatalogIndexRoute
   '/partner/paket/': typeof PartnerPaketIndexRoute
@@ -552,9 +559,8 @@ export interface FileRoutesByTo {
   '/notifikasi': typeof AppNotifikasiRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/notifikasi': typeof AdminNotifikasiRoute
-  '/admin/partner': typeof AdminPartnerRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
-  '/admin/topup-partner': typeof AdminTopupPartnerRoute
+  '/admin/transaksi': typeof AdminTransaksiRoute
   '/partner/notifikasi': typeof PartnerNotifikasiRoute
   '/partner/profil': typeof PartnerProfilRoute
   '/partner/saldo': typeof PartnerSaldoRoute
@@ -578,6 +584,7 @@ export interface FileRoutesByTo {
   '/tagihan-partner/$invoiceId': typeof AppTagihanPartnerInvoiceIdRoute
   '/admin/event/$eventId': typeof AdminEventEventIdRoute
   '/admin/event/new': typeof AdminEventNewRoute
+  '/admin/partner/saldo': typeof AdminPartnerSaldoRoute
   '/api/avatar/$brandId': typeof ApiAvatarBrandIdRoute
   '/api/event-banner/$eventId': typeof ApiEventBannerEventIdRoute
   '/api/invoice-proof/$id': typeof ApiInvoiceProofIdRoute
@@ -598,6 +605,7 @@ export interface FileRoutesByTo {
   '/kalender': typeof AppKalenderIndexRoute
   '/profil': typeof AppProfilIndexRoute
   '/admin/event': typeof AdminEventIndexRoute
+  '/admin/partner': typeof AdminPartnerIndexRoute
   '/partner/event': typeof PartnerEventIndexRoute
   '/partner/katalog': typeof PartnerKatalogIndexRoute
   '/partner/paket': typeof PartnerPaketIndexRoute
@@ -630,9 +638,8 @@ export interface FileRoutesById {
   '/_app/notifikasi': typeof AppNotifikasiRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/notifikasi': typeof AdminNotifikasiRoute
-  '/admin/partner': typeof AdminPartnerRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
-  '/admin/topup-partner': typeof AdminTopupPartnerRoute
+  '/admin/transaksi': typeof AdminTransaksiRoute
   '/partner/notifikasi': typeof PartnerNotifikasiRoute
   '/partner/profil': typeof PartnerProfilRoute
   '/partner/saldo': typeof PartnerSaldoRoute
@@ -656,6 +663,7 @@ export interface FileRoutesById {
   '/_app/tagihan-partner/$invoiceId': typeof AppTagihanPartnerInvoiceIdRoute
   '/admin/event/$eventId': typeof AdminEventEventIdRoute
   '/admin/event/new': typeof AdminEventNewRoute
+  '/admin/partner/saldo': typeof AdminPartnerSaldoRoute
   '/api/avatar/$brandId': typeof ApiAvatarBrandIdRoute
   '/api/event-banner/$eventId': typeof ApiEventBannerEventIdRoute
   '/api/invoice-proof/$id': typeof ApiInvoiceProofIdRoute
@@ -676,6 +684,7 @@ export interface FileRoutesById {
   '/_app/kalender/': typeof AppKalenderIndexRoute
   '/_app/profil/': typeof AppProfilIndexRoute
   '/admin/event/': typeof AdminEventIndexRoute
+  '/admin/partner/': typeof AdminPartnerIndexRoute
   '/partner/event/': typeof PartnerEventIndexRoute
   '/partner/katalog/': typeof PartnerKatalogIndexRoute
   '/partner/paket/': typeof PartnerPaketIndexRoute
@@ -709,9 +718,8 @@ export interface FileRouteTypes {
     | '/notifikasi'
     | '/admin/customers'
     | '/admin/notifikasi'
-    | '/admin/partner'
     | '/admin/pengaturan'
-    | '/admin/topup-partner'
+    | '/admin/transaksi'
     | '/partner/notifikasi'
     | '/partner/profil'
     | '/partner/saldo'
@@ -734,6 +742,7 @@ export interface FileRouteTypes {
     | '/tagihan-partner/$invoiceId'
     | '/admin/event/$eventId'
     | '/admin/event/new'
+    | '/admin/partner/saldo'
     | '/api/avatar/$brandId'
     | '/api/event-banner/$eventId'
     | '/api/invoice-proof/$id'
@@ -754,6 +763,7 @@ export interface FileRouteTypes {
     | '/kalender/'
     | '/profil/'
     | '/admin/event/'
+    | '/admin/partner/'
     | '/partner/event/'
     | '/partner/katalog/'
     | '/partner/paket/'
@@ -782,9 +792,8 @@ export interface FileRouteTypes {
     | '/notifikasi'
     | '/admin/customers'
     | '/admin/notifikasi'
-    | '/admin/partner'
     | '/admin/pengaturan'
-    | '/admin/topup-partner'
+    | '/admin/transaksi'
     | '/partner/notifikasi'
     | '/partner/profil'
     | '/partner/saldo'
@@ -808,6 +817,7 @@ export interface FileRouteTypes {
     | '/tagihan-partner/$invoiceId'
     | '/admin/event/$eventId'
     | '/admin/event/new'
+    | '/admin/partner/saldo'
     | '/api/avatar/$brandId'
     | '/api/event-banner/$eventId'
     | '/api/invoice-proof/$id'
@@ -828,6 +838,7 @@ export interface FileRouteTypes {
     | '/kalender'
     | '/profil'
     | '/admin/event'
+    | '/admin/partner'
     | '/partner/event'
     | '/partner/katalog'
     | '/partner/paket'
@@ -859,9 +870,8 @@ export interface FileRouteTypes {
     | '/_app/notifikasi'
     | '/admin/customers'
     | '/admin/notifikasi'
-    | '/admin/partner'
     | '/admin/pengaturan'
-    | '/admin/topup-partner'
+    | '/admin/transaksi'
     | '/partner/notifikasi'
     | '/partner/profil'
     | '/partner/saldo'
@@ -885,6 +895,7 @@ export interface FileRouteTypes {
     | '/_app/tagihan-partner/$invoiceId'
     | '/admin/event/$eventId'
     | '/admin/event/new'
+    | '/admin/partner/saldo'
     | '/api/avatar/$brandId'
     | '/api/event-banner/$eventId'
     | '/api/invoice-proof/$id'
@@ -905,6 +916,7 @@ export interface FileRouteTypes {
     | '/_app/kalender/'
     | '/_app/profil/'
     | '/admin/event/'
+    | '/admin/partner/'
     | '/partner/event/'
     | '/partner/katalog/'
     | '/partner/paket/'
@@ -1038,13 +1050,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminNotifikasiRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/partner': {
-      id: '/admin/partner'
-      path: '/partner'
-      fullPath: '/admin/partner'
-      preLoaderRoute: typeof AdminPartnerRouteImport
-      parentRoute: typeof AdminRoute
-    }
     '/admin/pengaturan': {
       id: '/admin/pengaturan'
       path: '/pengaturan'
@@ -1052,11 +1057,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPengaturanRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/topup-partner': {
-      id: '/admin/topup-partner'
-      path: '/topup-partner'
-      fullPath: '/admin/topup-partner'
-      preLoaderRoute: typeof AdminTopupPartnerRouteImport
+    '/admin/transaksi': {
+      id: '/admin/transaksi'
+      path: '/transaksi'
+      fullPath: '/admin/transaksi'
+      preLoaderRoute: typeof AdminTransaksiRouteImport
       parentRoute: typeof AdminRoute
     }
     '/partner/': {
@@ -1225,6 +1230,20 @@ declare module '@tanstack/react-router' {
       path: '/event/new'
       fullPath: '/admin/event/new'
       preLoaderRoute: typeof AdminEventNewRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/partner/': {
+      id: '/admin/partner/'
+      path: '/partner'
+      fullPath: '/admin/partner/'
+      preLoaderRoute: typeof AdminPartnerIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/partner/saldo': {
+      id: '/admin/partner/saldo'
+      path: '/partner/saldo'
+      fullPath: '/admin/partner/saldo'
+      preLoaderRoute: typeof AdminPartnerSaldoRouteImport
       parentRoute: typeof AdminRoute
     }
     '/api/avatar/$brandId': {
@@ -1539,25 +1558,27 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 interface AdminRouteChildren {
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminNotifikasiRoute: typeof AdminNotifikasiRoute
-  AdminPartnerRoute: typeof AdminPartnerRoute
   AdminPengaturanRoute: typeof AdminPengaturanRoute
-  AdminTopupPartnerRoute: typeof AdminTopupPartnerRoute
+  AdminTransaksiRoute: typeof AdminTransaksiRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminEventEventIdRoute: typeof AdminEventEventIdRoute
   AdminEventNewRoute: typeof AdminEventNewRoute
+  AdminPartnerSaldoRoute: typeof AdminPartnerSaldoRoute
   AdminEventIndexRoute: typeof AdminEventIndexRoute
+  AdminPartnerIndexRoute: typeof AdminPartnerIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminCustomersRoute: AdminCustomersRoute,
   AdminNotifikasiRoute: AdminNotifikasiRoute,
-  AdminPartnerRoute: AdminPartnerRoute,
   AdminPengaturanRoute: AdminPengaturanRoute,
-  AdminTopupPartnerRoute: AdminTopupPartnerRoute,
+  AdminTransaksiRoute: AdminTransaksiRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminEventEventIdRoute: AdminEventEventIdRoute,
   AdminEventNewRoute: AdminEventNewRoute,
+  AdminPartnerSaldoRoute: AdminPartnerSaldoRoute,
   AdminEventIndexRoute: AdminEventIndexRoute,
+  AdminPartnerIndexRoute: AdminPartnerIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)

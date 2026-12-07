@@ -1,60 +1,22 @@
 import { and, desc, eq, gte, isNull, max, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { brands, events, orders, subscriptions, users } from '../db/schema'
+import {
+  brands,
+  events,
+  orders,
+  partnerTopups,
+  subscriptions,
+  users,
+} from '../db/schema'
 import { applyBrandIdentity } from './brand'
-import { stripProofData } from './payment-proof'
 import { resolveEntitlement } from './subscription'
-import type {
-  PlanKey,
-  SubscriptionStatus,
-  SubscriptionWindow,
-} from './subscription'
+import type { PlanKey, SubscriptionWindow } from './subscription'
 
 /**
  * Akses data admin (server-side), sama polanya dengan `subscription-queries.ts`:
  * fungsi murni tanpa `createServerFn` — pagar admin & validasi input ada di
  * `src/lib/admin-functions.ts`, file ini cuma query.
  */
-
-// Tanpa isi bukti transfer (base64): admin memuat gambarnya lewat
-// `paymentProofUrl(id)` hanya saat menekan "Lihat bukti transfer".
-export type AdminSubscriptionRow = ReturnType<
-  typeof stripProofData<typeof subscriptions.$inferSelect>
-> & {
-  userName: string
-  userEmail: string
-  userBrandName: string | null
-}
-
-/** Histori pengajuan/pembelian PRO LINTAS SEMUA USER, terbaru dulu. */
-export async function listAdminSubscriptions(
-  status?: SubscriptionStatus,
-): Promise<Array<AdminSubscriptionRow>> {
-  const rows = await db
-    .select({
-      subscription: subscriptions,
-      userName: users.name,
-      userEmail: users.email,
-      userBrandName: brands.name,
-    })
-    .from(subscriptions)
-    .innerJoin(users, eq(subscriptions.userId, users.id))
-    .innerJoin(brands, eq(users.brandId, brands.id))
-    .where(
-      and(
-        status ? eq(subscriptions.status, status) : undefined,
-        eq(users.isAdmin, false),
-      ),
-    )
-    .orderBy(desc(subscriptions.createdAt), desc(subscriptions.id))
-
-  return rows.map(({ subscription, userName, userEmail, userBrandName }) => ({
-    ...stripProofData(subscription),
-    userName,
-    userEmail,
-    userBrandName,
-  }))
-}
 
 /** Satu pengajuan by id, tanpa filter kepemilikan (admin boleh lihat punya siapa saja). */
 export async function findSubscriptionById(id: string) {
@@ -75,7 +37,11 @@ export interface AdminMetrics {
   activeWindowDays: number
   /** Subscription `active` yang `ends_at`-nya belum lewat (bukan cuma cek status). */
   proActive: number
-  proPending: number
+  /**
+   * Pengajuan manual LAMA (PRO + top up partner, dari sebelum Midtrans) yang
+   * masih menunggu verifikasi admin. Pembayaran Midtrans tidak dihitung.
+   */
+  manualPending: number
   /**
    * User yang sedang dalam masa trial: `trial_ends_at` belum lewat dan TIDAK
    * punya PRO aktif (urutan prioritas sama dengan `resolveEntitlement()`:
@@ -121,6 +87,7 @@ export async function getAdminMetrics(
     [activeUsersRow],
     [proActiveRow],
     [proPendingRow],
+    [topupPendingRow],
     [trialUsersRow],
     [revenueRow],
   ] = await Promise.all([
@@ -165,6 +132,15 @@ export async function getAdminMetrics(
       ),
     db
       .select({ value: sql<string>`count(*)` })
+      .from(partnerTopups)
+      .where(
+        and(
+          eq(partnerTopups.status, 'pending'),
+          eq(partnerTopups.method, 'manual_qris'),
+        ),
+      ),
+    db
+      .select({ value: sql<string>`count(*)` })
       .from(users)
       .innerJoin(brands, eq(users.brandId, brands.id))
       .where(
@@ -197,7 +173,8 @@ export async function getAdminMetrics(
     activeUsers: Number(activeUsersRow.value),
     activeWindowDays: ACTIVE_USER_WINDOW_DAYS,
     proActive: Number(proActiveRow.value),
-    proPending: Number(proPendingRow.value),
+    manualPending:
+      Number(proPendingRow.value) + Number(topupPendingRow.value),
     trialUsers: Number(trialUsersRow.value),
     proRevenue: Number(revenueRow.value),
   }
@@ -217,8 +194,6 @@ export interface AdminUserRow {
   plan: PlanKey
   /** Akhir masa PRO — cuma terisi kalau `plan === 'pro'` (lihat "Aktif sampai"). */
   proUntil: Date | null
-  /** Ada pengajuan upgrade yang masih menunggu verifikasi admin. */
-  hasPending: boolean
   /** Jumlah akun admin di brand ini (selain pemilik). */
   adminCount: number
   /** Aktivitas terakhir = pesanan terakhir dibuat/diubah (`max(orders.updated_at)`). `null` kalau belum pernah. */
@@ -251,7 +226,6 @@ export async function listAdminUsers(
   const [
     userRows,
     activeRows,
-    pendingRows,
     revenueRows,
     lastActivityRows,
     adminRows,
@@ -278,10 +252,6 @@ export async function listAdminUsers(
           sql`${subscriptions.endsAt} > ${now}`,
         ),
       ),
-    db
-      .select({ brandId: subscriptions.brandId })
-      .from(subscriptions)
-      .where(eq(subscriptions.status, 'pending')),
     db
       .select({
         brandId: subscriptions.brandId,
@@ -326,7 +296,6 @@ export async function listAdminUsers(
     windowsByBrand.set(row.brandId, windows)
   }
 
-  const pendingBrandIds = new Set(pendingRows.map((row) => row.brandId))
   const revenueByBrand = new Map<string, number>(
     revenueRows.map((row) => [row.brandId, Number(row.total)]),
   )
@@ -359,7 +328,6 @@ export async function listAdminUsers(
       createdAt: user.createdAt,
       plan: entitlement.plan,
       proUntil: entitlement.proUntil,
-      hasPending: pendingBrandIds.has(user.brandId),
       adminCount: adminCountByBrand.get(user.brandId) ?? 0,
       lastActivityAt,
       isActive:

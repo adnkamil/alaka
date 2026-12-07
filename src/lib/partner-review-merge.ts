@@ -42,6 +42,12 @@ export type MergedReviewRow = {
   ruleName: string | null
   /** Stok varian saat ini (live). Null = barang tidak terhubung ke katalog. */
   stock: number | null
+  /**
+   * Baris asli yang disetujui untuk produk ini, untuk tombol batalkan. Hanya
+   * diisi di baris pertama produk yang punya pcs disetujui; baris lain kosong,
+   * supaya satu produk punya satu tombol.
+   */
+  cancelTargets: Array<{ kind: 'satuan' | 'komponen'; id: string }>
 }
 
 function statusOf(
@@ -76,6 +82,7 @@ export function mergeReviewedRows(
       rejected: number
       unitPrice: number | null
       paket: Map<string, PaketUse>
+      approvedRows: Array<{ kind: 'satuan' | 'komponen'; id: string }>
     }
   >()
   for (const r of rows) {
@@ -89,12 +96,14 @@ export function mergeReviewedRows(
         rejected: 0,
         unitPrice: null,
         paket: new Map(),
+        approvedRows: [],
       }
       groups.set(key, g)
     }
     g.requested += r.qty
     if (r.status === 'disetujui') {
       g.approved += r.qty
+      g.approvedRows.push({ kind: r.kind, id: r.id })
       g.unitPrice ??= r.unitPrice
       for (const use of paketByItem?.[r.id] ?? []) {
         const k = `${use.ruleName}\u0000${use.bundlePrice}`
@@ -113,6 +122,12 @@ export function mergeReviewedRows(
       variation: g.first.variation,
     }
     const paketQty = [...g.paket.values()].reduce((n, u) => n + u.qty, 0)
+    let targetsGiven = false
+    const takeTargets = (approvedHere: number) => {
+      if (targetsGiven || approvedHere <= 0) return []
+      targetsGiven = true
+      return g.approvedRows
+    }
     const requested = g.requested - paketQty
     const approved = g.approved - paketQty
     // Seluruh pcs masuk paket: tidak ada lagi baris satuan.
@@ -132,6 +147,7 @@ export function mergeReviewedRows(
             : null,
         ruleName: null,
         stock: g.first.stock,
+        cancelTargets: takeTargets(approved),
       })
     }
     for (const [k, use] of g.paket) {
@@ -150,6 +166,7 @@ export function mergeReviewedRows(
             : null,
         ruleName: use.ruleName,
         stock: g.first.stock,
+        cancelTargets: takeTargets(use.qty),
       })
     }
   }

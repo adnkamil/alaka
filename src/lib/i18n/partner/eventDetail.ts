@@ -58,10 +58,18 @@ const en = {
   inactive: 'inactive',
   stock: 'stock',
   soldOutCount: (count: number) => `${count} sold out`,
-  noJastiper: 'No jastipers have joined this event yet.',
   searchJastiper: 'Search jastiper name',
   noneSubmitted: 'No jastipers have submitted yet.',
   noJastiperMatch: 'No matching jastipers.',
+  noJastiperTitle: 'No jastipers yet',
+  noJastiperBody:
+    'Jastipers who join this event from their calendar will show up here, along with their submissions and invoices.',
+  noJastiperNeedsProducts:
+    'Add products first. Jastipers can only order what you have picked for this event.',
+  noProductsTitle: 'This event has no products yet',
+  noProductsBody:
+    'Jastipers can join, but they have nothing to order. Pick the products available at this event.',
+  addProducts: 'Add products',
   oneInvoiceOneJastiper: 'One invoice per jastiper',
   selectSubmission: (submitNo: number, brand: string) =>
     `Select submission #${submitNo} ${brand}`,
@@ -209,10 +217,18 @@ const id: typeof en = {
   inactive: 'tidak aktif',
   stock: 'stok',
   soldOutCount: (count) => `${count} habis`,
-  noJastiper: 'Belum ada jastiper yang ikut event ini.',
   searchJastiper: 'Cari nama jastiper',
   noneSubmitted: 'Belum ada jastiper yang submit.',
   noJastiperMatch: 'Tidak ada jastiper yang cocok.',
+  noJastiperTitle: 'Belum ada jastiper',
+  noJastiperBody:
+    'Jastiper yang ikut event ini dari kalender mereka akan muncul di sini, lengkap dengan submit dan tagihannya.',
+  noJastiperNeedsProducts:
+    'Tambahkan produk dulu. Jastiper hanya bisa pesan produk yang kamu pilih untuk event ini.',
+  noProductsTitle: 'Event ini belum punya produk',
+  noProductsBody:
+    'Jastiper tetap bisa ikut, tapi belum ada yang bisa dipesan. Pilih produk yang tersedia di event ini.',
+  addProducts: 'Tambah produk',
   oneInvoiceOneJastiper: 'Satu tagihan untuk satu jastiper',
   selectSubmission: (submitNo, brand) => `Pilih Submit ke-${submitNo} ${brand}`,
   submittedAt: (time) => `Submit ${time}`,

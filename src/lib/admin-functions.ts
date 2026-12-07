@@ -8,15 +8,11 @@ import {
   findSubscriptionById,
   deleteBrandWithUsers,
   getAdminMetrics,
-  listAdminSubscriptions,
   listAdminUsers,
 } from './admin-queries'
 import { deleteAvatar, deletePaymentProof } from './storage'
 import { nextProWindow } from './subscription'
-import {
-  SUBSCRIPTION_STATUSES,
-  listActiveSubscriptions,
-} from './subscription-queries'
+import { listActiveSubscriptions } from './subscription-queries'
 import { getSubscriptionSettings } from './subscription-settings-queries'
 import { isStaticQris, isValidQris } from './qris'
 
@@ -63,20 +59,6 @@ export const deleteBrandAdmin = createServerFn({ method: 'POST' })
     }
 
     return { success: true, deletedUsers: result.deletedUsers }
-  })
-
-const listSchema = z
-  .object({
-    /** Kosongkan buat semua status ("Semua" tab di UI). */
-    status: z.enum(SUBSCRIPTION_STATUSES).optional(),
-  })
-  .optional()
-
-export const fetchAdminSubscriptions = createServerFn({ method: 'GET' })
-  .validator(listSchema)
-  .handler(async ({ data }) => {
-    await requireAdminUser()
-    return listAdminSubscriptions(data?.status)
   })
 
 const reviewSchema = z.object({

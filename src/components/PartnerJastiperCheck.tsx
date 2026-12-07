@@ -5,6 +5,7 @@ import { ChevronDown, Search } from 'lucide-react'
 import Pagination from './ui/Pagination'
 import PartnerRowChip from './PartnerRowChip'
 import SubmitStatusBadge from './SubmitStatusBadge'
+import ConfirmModal from './ui/ConfirmModal'
 import { usePartnerI18n, usePartnerT } from './PartnerI18n'
 import { formatWibDateTime } from '../lib/event-slot'
 import { getPartnerSubmitList } from '../lib/partner-submit-list'
@@ -24,6 +25,7 @@ import {
   splitApproved,
 } from '../lib/partner-stock-review'
 import {
+  cancelSubmittedRowBatch,
   getPartnerSubmissions,
   reviewSubmissionBatch,
 } from '../lib/submit-functions'
@@ -143,6 +145,54 @@ export default function PartnerJastiperCheck({
       ? submissions
       : submissions.filter((x) => x.submitNo === activeTab)
 
+  const invalidateAfterChange = () => {
+    queryClient.invalidateQueries({
+      queryKey: ['partner-submissions', calendarEventId],
+    })
+    queryClient.invalidateQueries({
+      queryKey: ['partner-jastiper-detail', calendarEventId, brandId],
+    })
+    queryClient.invalidateQueries({
+      queryKey: ['partner-submit-list', calendarEventId],
+    })
+    queryClient.invalidateQueries({
+      queryKey: ['partner-event-revenue', calendarEventId],
+    })
+    queryClient.invalidateQueries({
+      queryKey: ['partner-event-picklist', calendarEventId],
+    })
+  }
+
+  // Error batalkan ditampilkan di blok submit tempat tombolnya ditekan.
+  const [cancelError, setCancelError] = useState<{
+    submissionId: string
+    message: string
+  } | null>(null)
+  const [cancelAsk, setCancelAsk] = useState<{
+    submissionId: string
+    product: string
+    pcs: number
+    targets: Array<CancelTarget>
+  } | null>(null)
+  const cancelMutation = useMutation({
+    mutationFn: (input: { submissionId: string; targets: Array<CancelTarget> }) =>
+      cancelSubmittedRowBatch({
+        data: { rows: input.targets, calendarEventId },
+      }),
+    onSuccess: () => {
+      setCancelError(null)
+      setCancelAsk(null)
+      invalidateAfterChange()
+    },
+    onError: (err, input) => {
+      setCancelAsk(null)
+      setCancelError({
+        submissionId: input.submissionId,
+        message: err instanceof Error ? err.message : c.cancelFailed,
+      })
+    },
+  })
+
   const mutation = useMutation({
     mutationFn: (sub: ReviewSubmission) => {
       const dapat = dapatOf
@@ -163,18 +213,7 @@ export default function PartnerJastiperCheck({
     onSuccess: () => {
       setError(null)
       setApproved({})
-      queryClient.invalidateQueries({
-        queryKey: ['partner-submissions', calendarEventId],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['partner-jastiper-detail', calendarEventId, brandId],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['partner-submit-list', calendarEventId],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['partner-event-revenue', calendarEventId],
-      })
+      invalidateAfterChange()
     },
     onError: (err) =>
       setError(err instanceof Error ? err.message : c.saveFailed),
@@ -326,6 +365,20 @@ export default function PartnerJastiperCheck({
             onSetDapat={(values) =>
               setApproved((prev) => ({ ...prev, ...values }))
             }
+            cancelling={cancelMutation.isPending}
+            cancelError={
+              cancelError?.submissionId === sub.submissionId
+                ? cancelError.message
+                : null
+            }
+            onCancel={(product, pcs, targets) =>
+              setCancelAsk({
+                submissionId: sub.submissionId,
+                product,
+                pcs,
+                targets,
+              })
+            }
           />
         ))}
       </div>
@@ -390,6 +443,35 @@ export default function PartnerJastiperCheck({
 
         {contactCard}
       </div>
+
+      <ConfirmModal
+        open={cancelAsk !== null}
+        title={c.cancelTitle}
+        content={
+          cancelAsk && (
+            <>
+              {c.cancelConfirmBefore(cancelAsk.pcs)}
+              <strong style={{ color: 'var(--app-text)' }}>
+                {cancelAsk.product}
+              </strong>
+              {c.cancelConfirmAfter}
+            </>
+          )
+        }
+        okText={c.cancelItem}
+        cancelText={c.cancelKeep}
+        loading={cancelMutation.isPending}
+        loadingText={c.cancelling}
+        onOk={() => {
+          if (cancelAsk) {
+            cancelMutation.mutate({
+              submissionId: cancelAsk.submissionId,
+              targets: cancelAsk.targets,
+            })
+          }
+        }}
+        onCancel={() => setCancelAsk(null)}
+      />
     </div>
   )
 }
@@ -581,6 +663,9 @@ function SubmitBlock({
   overRows,
   onChangeDapat,
   onSetDapat,
+  cancelling,
+  cancelError,
+  onCancel,
 }: {
   sub: ReviewSubmission
   info: PartnerSubmitRow | undefined
@@ -591,6 +676,9 @@ function SubmitBlock({
   onChangeDapat: (row: ReviewRow, max: number, value: number) => void
   /** Isi banyak baris sekaligus (baris gabungan satu varian). */
   onSetDapat: (values: Record<string, number>) => void
+  cancelling: boolean
+  cancelError: string | null
+  onCancel: (product: string, pcs: number, targets: Array<CancelTarget>) => void
 }) {
   const { t, intlLocale } = usePartnerI18n()
   const c = t.check
@@ -655,6 +743,26 @@ function SubmitBlock({
   )
   const pagedRows = rowPager.paged
   const pagedMerged = mergedPager.paged
+  // Barang yang sudah disetujui bisa dibatalkan selama submit belum ditagih.
+  const canCancel = !info?.invoice
+  const showAction =
+    canCancel && allRows(sub).some((r) => r.status === 'disetujui')
+  const cancelButton = (
+    product: string,
+    pcs: number,
+    targets: Array<CancelTarget>,
+  ) =>
+    canCancel && targets.length > 0 ? (
+      <button
+        type="button"
+        className="app-btn-outline shrink-0 disabled:opacity-50"
+        style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+        disabled={cancelling}
+        onClick={() => onCancel(product, pcs, targets)}
+      >
+        {c.cancelItem}
+      </button>
+    ) : null
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1">
@@ -699,6 +807,11 @@ function SubmitBlock({
           </span>
         )}
       </div>
+      {cancelError && (
+        <p className="px-1 text-xs" style={{ color: 'var(--app-danger)' }}>
+          {cancelError}
+        </p>
+      )}
       <ReplacementPairs pairs={sub.replacementPairs ?? []} />
       <div className="app-card overflow-x-auto p-0">
         <table className="w-full text-[13px]">
@@ -710,7 +823,7 @@ function SubmitBlock({
                   aria-sort={
                     merged ? ariaSortOf(mergedSort.sort, key) : undefined
                   }
-                  className={`px-4 py-3 text-[11px] font-semibold uppercase tracking-wide ${RIGHT_ALIGNED.has(key) ? 'text-right' : 'text-left'}`}
+                  className={`whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wide ${RIGHT_ALIGNED.has(key) ? 'text-right' : 'text-left'}`}
                   style={{ color: 'var(--pm-gold)' }}
                 >
                   {/* Sebelum dicek, baris digabung/berpasangan dan bisa diisi, jadi urutannya dikunci. */}
@@ -727,6 +840,14 @@ function SubmitBlock({
                   />
                 </th>
               ))}
+              {showAction && (
+                <th
+                  className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--pm-gold)' }}
+                >
+                  {c.colAction}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -759,6 +880,17 @@ function SubmitBlock({
                   <td className="px-4 py-3">
                     <PartnerRowChip label={chip.label} tone={chip.tone} />
                   </td>
+                  {showAction && (
+                    <td className="px-4 py-3 text-right">
+                      {cancelButton(
+                        m.productName,
+                        allRows(sub)
+                          .filter((r) => m.cancelTargets.some((t) => t.id === r.id))
+                          .reduce((n, r) => n + r.qty, 0),
+                        m.cancelTargets,
+                      )}
+                    </td>
+                  )}
                 </tr>
               )
             })}
@@ -839,6 +971,7 @@ function SubmitBlock({
                     <td className="px-4 py-3">
                       <PartnerRowChip label={chip.label} tone={chip.tone} />
                     </td>
+                    {showAction && <td className="px-4 py-3" />}
                   </tr>
                 )
               }
@@ -934,13 +1067,21 @@ function SubmitBlock({
                   <td className="px-4 py-3">
                     <PartnerRowChip label={chip.label} tone={chip.tone} />
                   </td>
+                  {showAction && (
+                    <td className="px-4 py-3 text-right">
+                      {row.status === 'disetujui' &&
+                        cancelButton(row.productName, row.qty, [
+                          { kind: row.kind, id: row.id },
+                        ])}
+                    </td>
+                  )}
                 </tr>
               )
             })}
             {pager.paged.length === 0 && (
               <tr>
                 <td
-                  colSpan={9}
+                  colSpan={showAction ? 10 : 9}
                   className="px-4 py-6 text-center text-[13px]"
                   style={{ color: 'var(--app-text-soft)' }}
                 >
@@ -1158,6 +1299,8 @@ const RIGHT_ALIGNED: ReadonlySet<MergedSortKey> = new Set([
   'requested',
   'approved',
 ])
+
+type CancelTarget = { kind: 'satuan' | 'komponen'; id: string }
 
 function hasPending(sub: ReviewSubmission) {
   return allRows(sub).some((r) => r.status === 'pengajuan')

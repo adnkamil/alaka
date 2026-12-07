@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { useBackToClose } from '../../lib/back-to-close'
 import { useUiText } from './ui-text'
@@ -6,7 +6,7 @@ import { useUiText } from './ui-text'
 interface ConfirmModalProps {
   open: boolean
   title: string
-  content?: string
+  content?: ReactNode
   okText?: string
   cancelText?: string
   danger?: boolean

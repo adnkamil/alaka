@@ -358,11 +358,11 @@ meniru `BottomNav.tsx` member: fixed, aman dari safe-area) dan `AdminSidebar` (d
 
 | Tab         | Route                      | Isi                                                  |
 | ----------- | -------------------------- | ---------------------------------------------------- |
-| Dashboard   | `/admin`                   | Ringkasan metrik + verifikasi langganan PRO jastiper |
+| Dashboard   | `/admin`                   | Ringkasan metrik + pintasan ke Transaksi             |
 | Customer    | `/admin/customers`         | Daftar semua customer/brand (4.15)                   |
 | Event       | `/admin/event`             | Event kalender (4.18)                                |
-| Partner     | `/admin/partner`           | Akun partner (4.19)                                  |
-| Top Up      | `/admin/topup-partner`     | Verifikasi top up, saldo & koreksi partner (5.9)     |
+| Partner     | `/admin/partner`           | Akun partner (4.19) + saldo kredit `/admin/partner/saldo` (5.9) |
+| Transaksi   | `/admin/transaksi`         | Semua pembayaran PRO & top up partner (di bawah)     |
 | Pengaturan  | `/admin/pengaturan`        | Harga & QRIS PRO + tombol Keluar (4.14)              |
 
 Halaman aktif ditentukan dari `pathname` yang trailing slash-nya dirapikan (`isAdminTabActive`), bukan
@@ -377,19 +377,20 @@ jadi hanya `/admin` yang dicocokkan **persis**, sedangkan tab lain juga menyala 
 | Active Users | Brand yang membuat/mengubah pesanan dalam **7 hari** terakhir (`count(distinct events.brand_id)` dari `orders.updated_at`; jendelanya konstanta `ACTIVE_USER_WINDOW_DAYS` dan nilainya ikut dikirim ke client sebagai `activeWindowDays` supaya hint kartu tidak bisa beda dari query-nya), bukan dari `activity_logs` yang belum diisi kode mana pun |
 | PRO Active   | Baris `subscriptions` berstatus `active` **dan** `ends_at`-nya belum lewat                                                                                                                                                                                                                                                       |
 | User Trial   | Brand yang `trial_ends_at`-nya belum lewat **dan** belum punya langganan PRO aktif ("Masa trial masih berjalan")                                                                                                                                                                                                                 |
-| PRO Revenue  | `SUM(amount)` dari semua pengajuan yang **pernah disetujui** (`active` + `expired`), diformat Rupiah                                                                                                                                                                                                                             |
+| PRO Revenue  | `SUM(amount)` dari semua pembayaran PRO yang **lunas** (`active` + `expired`), diformat Rupiah                                                                                                                                                                                                                                   |
 
-Jumlah pengajuan `pending` tidak lagi jadi kartu sendiri (query-nya tetap mengembalikan `proPending`); pengajuan menggantung ditangani lewat tab **Pending** di daftar verifikasi di bawah.
+Di bawah kartu ada pintasan **Lihat transaksi** ke `/admin/transaksi`. Selama metrik `manualPending` > 0 (pengajuan manual **lama** PRO + top up partner dari sebelum Midtrans yang masih `pending`), muncul juga pintasan "N pengajuan manual menunggu verifikasi" ke `/admin/transaksi?status=awaiting_review`. Dashboard tidak lagi memuat daftar langganan.
 
 Dashboard tidak punya pintasan khusus ke daftar customer: navigasi admin selalu terlihat, jadi angka "Total Users" bisa ditelusuri lewat tab Customer (4.15).
 
-**Verifikasi langganan PRO**:
+**Transaksi** (`/admin/transaksi`, `src/routes/admin/transaksi.tsx`): semua pembayaran ke ALAKA — upgrade PRO (`subscriptions`) dan top up saldo partner (`partner_topups`) — dalam satu daftar untuk **dipantau**, bukan untuk disetujui (status lunas ditentukan Midtrans, lihat 5.6 & 5.9).
 
-- Daftar pengajuan **lintas semua brand**, terbaru dulu, difilter dengan tab **Pending / PRO Aktif / Semua** (filter di client). Kalau ada pengajuan menggantung sementara tab aktif bukan Pending, muncul tombol pintasan "Tinjau N pengajuan pending". Di mobile berupa kartu, di desktop berupa **tabel** (kolom Nominal, Durasi, Metode, Pengirim, Referensi, Diajukan, Aktif sampai, Diapprove, Bukti).
-- Tiap pengajuan menampilkan identitas pengaju (nama + brand + email), nominal, tanggal bayar, tautan bukti transfer, badge status, dan tombol **Setujui / Tolak**.
-- **Setujui** (`approveSubscription`): baris `pending` jadi `active` dengan jendela masa aktif dihitung `nextProWindow()` — perpanjangan menyambung dari `ends_at` yang masih berlaku, bukan dari hari ini — plus `reviewed_by`, `reviewed_at`, dan catatan review.
-- **Tolak** (`rejectSubscription`): status jadi `rejected` + catatan review.
-- Pengajuan yang sudah pernah diproses tidak bisa diproses ulang (server menolak dengan "Pengajuan ini sudah diproses sebelumnya"). Catatan review diisi lewat `ReviewSubscriptionModal` (mode approve / reject).
+- Data dari `fetchAdminTransactions({ month })` (`lib/admin-transaction-functions.ts`): baris yang **dibuat** di bulan itu (WIB), terbaru dulu, maks 1000 per jenis. Langganan milik brand yang owner-nya admin tidak ikut (sama seperti metrik). Pengajuan manual lama yang masih `pending` **selalu** ikut, bulan apa pun.
+- **Status tampilan** dihitung `transactionStatus()` (`lib/admin-transaction-rules.ts`): **Lunas** (PRO `active`/`expired`, top up `approved`), **Menunggu bayar** (`pending` Midtrans yang batas bayarnya belum lewat), **Kedaluwarsa** (`pending` yang `payment_expires_at`-nya lewat, atau `rejected` dengan catatan kedaluwarsa), **Gagal** (`rejected` lainnya, alasannya ditampilkan), **Verifikasi manual** (`pending` tanpa `external_id`, data lama).
+- Filter: tab jenis **Semua / Upgrade PRO / Top up partner**, lalu toolbar berisi cari nama / email / order ID, `FilterSelect` **Bulan** (12 bulan terakhir) dan **Status** (dengan jumlah per status; disimpan di URL sebagai `?status=`). Tidak ada kartu ringkasan.
+- Tabel desktop berkolom tetap: Tanggal, Pembayar, Email, Jenis, Nominal, Status (badge saja; waktu & cara bayar atau alasan gagal ada di tooltip-nya), Order ID, Aksi (detail pengirim pengajuan manual tampil di sini). Di kartu mobile keterangan status ditulis kecil di bawah badge karena tidak ada tooltip di layar sentuh. Order ID (`PRO-…` / `TOPUP-…`) ditampilkan pendek, diklik untuk menyalin versi utuh supaya bisa dicocokkan di dashboard Midtrans.
+- **Cek ke Midtrans** (`recheckMidtransTransaction`) untuk order Midtrans yang belum lunas: memanggil `applyMidtransOrder`, sama dengan webhook — dipakai kalau webhook tidak sampai.
+- Baris **Verifikasi manual** menampilkan pengirim/referensi/catatan user, tautan bukti transfer, dan tombol **Setujui** (dengan konfirmasi) / **Tolak** (alasan opsional). PRO lewat `approveSubscription` / `rejectSubscription` (masa aktif dihitung `nextProWindow()`), top up lewat `approvePartnerTopup` / `rejectPartnerTopup`. Pengajuan yang sudah diproses tidak bisa diproses ulang; baris ber-`external_id` ditolak server.
 
 ### 4.14 Pengaturan Admin — `/admin/pengaturan`
 
@@ -411,7 +412,9 @@ dan daftar pengajuan.
 Daftar **semua brand** yang terdaftar di aplikasi (satu baris = satu brand, diwakili akun owner-nya; `src/routes/admin/customers.tsx`),
 dibuka lewat **tab Customer** di navigasi admin (4.13). Fokusnya: siapa orangnya,
 status langganannya, apakah masih aktif (ada aktivitas pesanan), dan berapa total uang yang sudah
-masuk dari dia. Di mobile berupa kartu, di desktop berupa tabel (`pm-wide`).
+masuk dari dia. Satu `<main>` `pm-wide` untuk semua ukuran layar: di mobile berupa kartu, di desktop berupa `<table>` berkolom tetap
+(`table-fixed`) — **Brand** (+ tag Admin), **Pemilik** (+ jumlah admin brand), **Email**, **Paket** (badge; tooltip PRO = "Aktif sampai …"),
+**Aktivitas terakhir** (titik hijau = aktif 7 hari terakhir), **Revenue**, **Terdaftar**, **Aksi** — seragam dengan tabel Transaksi.
 
 Data datang dari satu server function `fetchAdminUsers` → `listAdminUsers()`
 (`src/lib/admin-queries.ts`, query key `admin-users`, di-`ensureQueryData` di loader
@@ -419,18 +422,11 @@ route). Isi tiap baris:
 
 | Kolom             | Sumber                                                                                                                     |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Nama / email      | `users.name`, `users.email` akun owner, plus `brands.name` sebagai judul kartu; jumlah admin brand (`adminCount`)          |
-| Plan + PRO sampai | `resolveEntitlement()` — aturan trial/FREE/PRO **tidak** ditulis ulang di query (lihat 5.1)                                |
-| Pending           | Ada `subscriptions` berstatus `pending` (badge kuning)                                                                     |
-| Status aktif      | Ada pesanan dibuat/diubah dalam **7 hari** terakhir (`ACTIVE_USER_WINDOW_DAYS`), sama definisinya dengan kartu "Active Users" di 4.13 |
+| Brand / pemilik / email | `brands.name`, `users.name`, `users.email` akun owner; jumlah admin brand (`adminCount`)                              |
+| Paket + PRO sampai | `resolveEntitlement()` — aturan trial/FREE/PRO **tidak** ditulis ulang di query (lihat 5.1)                               |
+| Aktif             | Ada pesanan dibuat/diubah dalam **7 hari** terakhir (`ACTIVE_USER_WINDOW_DAYS`), sama definisinya dengan kartu "Active Users" di 4.13 |
 | Aktivitas terakhir | `max(orders.updated_at)` per brand (lewat `events.brand_id`) — pesanan terakhir dibuat/diubah                              |
-| Total revenue     | `SUM(amount)` dari langganan yang pernah disetujui (`active` + `expired`) — definisi yang sama dengan metrik "PRO Revenue" |
-| Terdaftar         | `users.created_at`                                                                                                         |
-| Plan + PRO sampai | `resolveEntitlement()` — aturan trial/FREE/PRO **tidak** ditulis ulang di query (lihat 5.1)                                |
-| Pending           | Ada `subscriptions` berstatus `pending` (badge kuning)                                                                     |
-| Status aktif      | Ada pesanan dibuat/diubah dalam **7 hari** terakhir (`ACTIVE_USER_WINDOW_DAYS`), sama definisinya dengan kartu "Active Users" di 4.13 |
-| Aktivitas terakhir | `max(orders.updated_at)` per brand (lewat `events.brand_id`) — pesanan terakhir dibuat/diubah                              |
-| Total revenue     | `SUM(amount)` dari langganan yang pernah disetujui (`active` + `expired`) — definisi yang sama dengan metrik "PRO Revenue" |
+| Revenue           | `SUM(amount)` dari langganan yang pernah lunas (`active` + `expired`) — definisi yang sama dengan metrik "PRO Revenue"     |
 | Terdaftar         | `users.created_at`                                                                                                         |
 
 Detail teknis:
@@ -444,12 +440,11 @@ Detail teknis:
   driver `pg` di sini dikonfigurasi drizzle untuk mengembalikan kolom tanggal sebagai
   **string**, dan mapping tipe kolom itulah yang mengubahnya jadi `Date`. `sql\`max(...)\``mentah tidak dipetakan, sehingga`isActive` gagal (`getTime is not a function`).
 - **Tab & urutan di client** (tanpa round-trip server; semua baris dimuat sekaligus, **tanpa pagination**): tab **Semua / PRO / Trial /
-  Pending / FREE** dengan jumlah per tab, kotak cari nama/email, dan pengurutan yang bisa
-  diganti bergilir lewat tombol: **Aktivitas terbaru** (default; akun aktif dulu, lalu yang
-  `lastActivityAt`-nya paling baru, tie-break terdaftar terbaru) → **Terbaru** (`created_at` menurun) →
-  **Revenue tertinggi**. Tab Pending sengaja terpisah dari tab plan karena pengajuan bisa nempel di plan apa pun.
+  FREE** dengan jumlah per tab, lalu toolbar berisi kotak cari brand/nama/email dan `FilterSelect` **Urutkan**: **Aktivitas terbaru** (default; akun aktif dulu, lalu yang
+  `lastActivityAt`-nya paling baru, tie-break terdaftar terbaru), **Terdaftar terbaru** (`created_at` menurun), **Revenue tertinggi**.
+  Tidak ada lagi tab/badge **Pending**: pembayaran PRO lewat Midtrans, dan pengajuan manual lama diverifikasi di Transaksi (4.13).
 - **Hapus brand permanen** (`deleteBrandAdmin` → `deleteBrandWithUsers`, satu transaksi): tombol "Hapus permanen" dengan konfirmasi "Hapus brand …?" menghapus **brand beserta semua akunnya** (owner + admin) dan seluruh data brand lewat cascade. Setelah sukses, file di Netlify Blobs ikut dibersihkan: foto brand (`deleteAvatar(brandId)`) dan bukti transfer tiap langganan (`deletePaymentProof`). Tidak bisa dibatalkan.
-- Selain tombol hapus, halaman ini **read-only**: tindakan setujui/tolak tetap di dashboard 4.13.
+- Selain tombol hapus, halaman ini **read-only**: riwayat pembayaran ada di Transaksi (4.13).
 
 ### 4.16 Tim & Peran Brand — `/profil/tim`
 
@@ -525,7 +520,7 @@ Kelola event yang tampil di kalender semua jastiper. Semua handler (`lib/calenda
 
 Mengelola akun Partner (4.21). Semua fungsi di `lib/partner-functions.ts` (`*AdminPartner*`) dijaga `requireAdminUser()`.
 
-- **Daftar**: pencarian nama/email + chip status **Semua / Aktif / Diundang / Nonaktif** (`partner-list-filters.ts`); tiap baris menampilkan logo (atau inisial), status, dan jumlah produk. Status (`partnerStatus()`): `nonaktif` kalau `disabled_at` terisi, `aktif` kalau `activated_at` terisi, selain itu `diundang`. Mobile berupa kartu, desktop berupa baris tabel.
+- **Daftar**: pencarian nama/email + chip status **Semua / Aktif / Diundang / Nonaktif** (`partner-list-filters.ts`); tiap baris menampilkan logo (atau inisial), status, dan jumlah produk. Status (`partnerStatus()`): `nonaktif` kalau `disabled_at` terisi, `aktif` kalau `activated_at` terisi, selain itu `diundang`. Satu layout `pm-wide` (header + tombol **Saldo kredit** / **Tambah partner**, tab status, kotak cari). Mobile berupa kartu; desktop berupa `<table>` berkolom tetap — **Partner** (logo + nama), **Email**, **No. WhatsApp**, **Produk**, **Event**, **Didaftarkan**, **Status**, **Aksi**. Aksi desktop berupa tombol ikon (Ubah, Kirim ulang undangan untuk yang diundang, Aktifkan/Nonaktifkan, Hapus) dengan label di tooltip, bukan menu dropdown yang terpotong oleh kontainer tabel yang bisa di-scroll.
 - **Buat partner** (`createAdminPartner`): nama, email, nomor WA (opsional) → email undangan "Akun Partner ALAKA untuk {nama}" berisi link `/undangan-partner/:token`. Tidak ada daftar mandiri. Email tidak boleh sama dengan email akun jastiper (dijaga di kode: `partner-queries.ts`, `registerUser`, callback Google, undangan tim).
 - **Ubah** (`updateAdminPartner`): kalau email diganti dan partner belum aktif, undangan lama dihanguskan dan yang baru dikirim; kalau sudah aktif, partner **dikeluarkan dari semua perangkat**. Mengubah partner nonaktif tidak mengirim email.
 - **Kirim ulang undangan** (`resendAdminPartnerInvitation`): token lama dihanguskan, token baru dibuat; ditolak `SUDAH_AKTIF` kalau partner sudah membuat kata sandi.
@@ -649,7 +644,7 @@ Saran pesanan, saran fee, dan saran pelanggan adalah fitur dasar yang terbuka un
 - Pembayaran lewat **Midtrans Snap**, diverifikasi **otomatis** dari status Midtrans (webhook `/api/midtrans/notification` + cek ulang setelah popup ditutup, keduanya lewat `applyMidtransOrder` yang idempoten dan selalu membaca status dari API Midtrans, bukan dari isi webhook). Hanya **owner** brand dengan **email terverifikasi**. order_id = `PRO-<id baris>` (`subscriptions.external_id`, unique); `snap_token` dan `payment_expires_at` disimpan untuk melanjutkan pembayaran. Status Midtrans → ALAKA: `settlement` / `capture`+`accept` = `active` (masa PRO dari `nextProWindow`, baris brand dikunci); `expire` / `cancel` / `deny` / `failure` = `rejected` dengan catatan; `refund` / `chargeback` hanya dicatat di log. Pembayaran yang lunas setelah barisnya ditutup lokal (kedaluwarsa) tetap mengaktifkan PRO. Nominal dari Midtrans harus sama dengan `amount`, kalau tidak diabaikan + dicatat di log.
 - Tabel `subscriptions` menyimpan semuanya: durasi (`duration_days`), periode PRO (`started_at` / `ends_at`), info pembayaran (nominal, metode, provider, nama pengirim, referensi transfer, bukti transfer, tanggal bayar, catatan), plus kolom hasil review admin (`reviewed_by`, `reviewed_at`, `review_note`).
 - Maksimal **satu baris `pending` per brand** (unique index `subscriptions_pending_per_brand_unique`; yang per user `subscriptions_pending_per_user_unique` masih ada).
-- Admin **tidak** menyetujui/menolak pembayaran Midtrans: `approveSubscription` / `rejectSubscription` menolak baris ber-`external_id`, tab Pending di `/admin` dan metrik `proPending` hanya menghitung pengajuan manual lama.
+- Admin **tidak** menyetujui/menolak pembayaran Midtrans: `approveSubscription` / `rejectSubscription` menolak baris ber-`external_id`; pengajuan manual lama diverifikasi di `/admin/transaksi` dan dihitung metrik `manualPending`.
 - Helper yang dipakai kedua sisi: `nextProWindow()` (perpanjangan menambah dari `ends_at` yang masih aktif, bukan dari hari ini), `listSubscriptions()`, `listActiveSubscriptions()`, `findPendingSubscription()`, `getSubscriptionState()`.
 - Yang **belum** ada: penetapan/pencabutan PRO manual tanpa pengajuan, pengiriman email/notifikasi saat status berubah, dan job yang menandai baris `expired` (masa habis saat ini cukup dideteksi dari `ends_at` di `resolveEntitlement()`) — lihat 9.
 
@@ -676,8 +671,9 @@ Skema ada sejak migrasi `0056_saldo_kredit_partner`. Server function partner di 
 - **Top up** (`partner_topups`): nominal pilihan `PARTNER_TOPUP_AMOUNTS` (10rb / 20rb / 50rb / 100rb; check db ≥ 10rb), `method` `midtrans` (semua top up baru) atau `manual_qris` (data lama). order_id = `TOPUP-<id>` di `external_id` (unique). Maksimal satu top up `pending` per partner, apa pun metodenya (`partner_topups_pending_unique`).
 - **Koreksi admin**: entri `adjustment` ± dengan catatan wajib (`adjustPartnerCredit`, rupiah penuh, maks ±Rp100.000.000).
 - **Halaman partner `/partner/saldo`**: saldo atau tunggakan, tombol **Top up** (nonaktif selama ada top up `pending`), tab **Mutasi saldo** (50 entri terakhir; biaya admin menautkan ke tagihannya) dan **Riwayat top up** (20 terakhir, alasan tolak). Kartu ringkas "Saldo kredit" di `/partner/profil` menautkan ke sini. Tidak masuk `PARTNER_TABS`.
-- **Alur top up** (`PartnerTopupModal`): pilih nominal → `startPartnerTopupPayment` (baris `pending` + transaksi Snap; pembayaran belum selesai dengan nominal sama dilanjutkan, nominal beda menutup yang lama) → popup Snap → `confirmPartnerTopupPayment`. Lunas = status `approved` + entri ledger `topup` (`created_by` null) dalam satu transaksi + notifikasi `topup_disetujui`. Gagal/kedaluwarsa = `rejected` dengan catatan. Top up yang dibayar setelah ditutup lokal tetap masuk saldo. Admin hanya memverifikasi top up manual lama (`lockPendingTopup` menolak baris Midtrans; tab Menunggu hanya `manual_qris`).
-- **Admin `/admin/topup-partner`** (menu **Top Up**): tab **Menunggu / Disetujui / Ditolak** — bukti dilihat lewat `/api/partner-topup-proof/:id` (admin saja, `private, no-store`); **Setujui** (`approvePartnerTopupTx`: status `approved` + entri ledger `topup`, satu transaksi; kunci top up lalu partner) atau **Tolak** dengan alasan opsional. Tab **Saldo partner**: semua partner urut saldo terkecil (penunggak di atas), cari nama/email, tombol **Koreksi**.
+- **Alur top up** (`PartnerTopupModal`): pilih nominal → `startPartnerTopupPayment` (baris `pending` + transaksi Snap; pembayaran belum selesai dengan nominal sama dilanjutkan, nominal beda menutup yang lama) → popup Snap → `confirmPartnerTopupPayment`. Lunas = status `approved` + entri ledger `topup` (`created_by` null) dalam satu transaksi + notifikasi `topup_disetujui`. Gagal/kedaluwarsa = `rejected` dengan catatan. Top up yang dibayar setelah ditutup lokal tetap masuk saldo. Admin hanya memverifikasi top up manual lama (`lockPendingTopup` menolak baris Midtrans).
+- **Riwayat top up di admin**: halaman **Transaksi** `/admin/transaksi` (4.13). Top up manual lama yang masih `pending` diverifikasi di sana — bukti lewat `/api/partner-topup-proof/:id` (admin saja, `private, no-store`); **Setujui** (`approvePartnerTopupTx`: status `approved` + entri ledger `topup`, satu transaksi; kunci top up lalu partner) atau **Tolak** dengan alasan opsional.
+- **Admin `/admin/partner/saldo`** (tombol **Saldo kredit** di halaman Partner; tab Partner tetap menyala): semua partner urut saldo terkecil (penunggak di atas). Toolbar: cari nama/email + `FilterSelect` **Saldo** (Semua / Menunggak). Desktop berupa tabel (Partner, Email, Saldo, Aksi) dengan form **Koreksi** terbuka di baris bawahnya; mobile berupa kartu. Saldo minus ditandai merah + label "Menunggak".
 - **Persen biaya admin** diubah di `/admin/pengaturan` kartu **Biaya Admin Partner** (`updateAdminFeePercent`, 0–100, maks 2 desimal; input menerima koma).
 - **Tampilan fee**: detail tagihan partner (`/partner/tagihan/:id`) menampilkan "Biaya admin ALAKA (x%) −Rp… dari saldo" setelah lunas. `InvoiceDetail.adminFee` hanya diisi untuk partner; jastiper tidak pernah melihatnya.
 - **Belum ada**: notifikasi ke partner saat fee dipotong, riwayat ledger per partner di sisi admin, dan penanganan refund/chargeback Midtrans (hanya dicatat di log).

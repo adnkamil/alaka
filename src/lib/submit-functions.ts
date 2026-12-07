@@ -241,12 +241,17 @@ export const waiveReplacementsBatch = createServerFn({ method: 'POST' })
     })
   })
 
-/** Partner membatalkan satu baris yang sudah disetujui. Stok kembali ke katalog. */
+/**
+ * Partner membatalkan baris yang sudah disetujui. Stok kembali ke katalog.
+ * Semua baris dibatalkan dalam satu transaksi: gagal satu, gagal semua.
+ */
 export const cancelSubmittedRowBatch = createServerFn({ method: 'POST' })
   .validator(
     z.object({
-      kind: z.enum(['satuan', 'komponen']),
-      id: idSchema,
+      rows: z
+        .array(z.object({ kind: z.enum(['satuan', 'komponen']), id: idSchema }))
+        .min(1)
+        .max(500),
       calendarEventId: idSchema,
     }),
   )
@@ -257,12 +262,14 @@ export const cancelSubmittedRowBatch = createServerFn({ method: 'POST' })
     }
     const { db } = await import('../db')
     const { cancelSubmittedRow } = await import('./submit-queries')
-    return db.transaction((tx) =>
-      cancelSubmittedRow(tx, {
-        kind: data.kind,
-        id: data.id,
-        calendarEventId: data.calendarEventId,
-      }),
-    )
+    await db.transaction(async (tx) => {
+      for (const row of data.rows) {
+        await cancelSubmittedRow(tx, {
+          kind: row.kind,
+          id: row.id,
+          calendarEventId: data.calendarEventId,
+        })
+      }
+    })
   })
 

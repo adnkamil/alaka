@@ -19,6 +19,8 @@ const en = {
   onlinePrefix: 'Online · ',
   jastiperJoined: (count: number) => `${count} jastipers joined`,
   jastiperCount: (count: number) => `${count} jastipers`,
+  noProducts: 'No products yet',
+  noProductsHint: 'Jastipers have nothing to order until you add products.',
   searchName: 'Search event name',
   create: 'Create event',
   summary: (all: number, ongoing: number) =>
@@ -111,6 +113,8 @@ const id: typeof en = {
   onlinePrefix: 'Online · ',
   jastiperJoined: (count) => `${count} jastiper ikut`,
   jastiperCount: (count) => `${count} jastiper`,
+  noProducts: 'Belum ada produk',
+  noProductsHint: 'Jastiper belum bisa pesan sebelum kamu menambahkan produk.',
   searchName: 'Cari nama event',
   create: 'Buat event',
   summary: (all, ongoing) => `${all} event · ${ongoing} berjalan`,

@@ -63,6 +63,23 @@ describe('mergeReviewedRows dengan harga', () => {
     )
   })
 
+  it('tombol batalkan hanya di baris pertama yang punya pcs disetujui', () => {
+    const rows = mergeReviewedRows(
+      [
+        row({ id: 'a', qty: 2 }),
+        row({ id: 'b', kind: 'komponen', qty: 1, status: 'disanggah' }),
+      ],
+      { a: [{ ruleName: 'Paket 2', bundlePrice: 50000, bundlePcs: 2, qty: 2 }] },
+    )
+    assert.deepEqual(
+      rows.map((r) => [r.priceType, r.cancelTargets.map((t) => t.id)]),
+      [
+        [null, []],
+        ['paket', ['a']],
+      ],
+    )
+  })
+
   it('tanpa sisa satuan, hanya baris paket', () => {
     const rows = mergeReviewedRows([row({ id: 'a', qty: 2 })], {
       a: [{ ruleName: 'Paket 2', bundlePrice: 50000, bundlePcs: 2, qty: 2 }],

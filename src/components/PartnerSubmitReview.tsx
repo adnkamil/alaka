@@ -516,7 +516,7 @@ function SubmissionBlock({
   const cancelMutation = useMutation({
     mutationFn: (row: ReviewRow) =>
       cancelSubmittedRowBatch({
-        data: { kind: row.kind, id: row.id, calendarEventId },
+        data: { rows: [{ kind: row.kind, id: row.id }], calendarEventId },
       }),
     onSuccess: () => {
       setError(null)

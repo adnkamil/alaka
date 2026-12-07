@@ -30,6 +30,8 @@ export type PartnerEventRow = {
   catalogUrl: string | null
   /** Jumlah jastiper (brand) yang menekan "Ikut Event". */
   participantCount: number
+  /** Jumlah produk yang dipilih partner untuk event ini. */
+  productCount: number
 }
 
 // Tabel ditulis lengkap (bukan `${events.x}` / `${calendarEvents.id}`): untuk
@@ -37,6 +39,7 @@ export type PartnerEventRow = {
 // `calendar_event_id = id` di dalam subquery akan membandingkan kolom `events`
 // dengan dirinya sendiri dan selalu menghasilkan 0.
 const participantCount = sql<number>`(select count(*) from "events" "pe" where "pe"."calendar_event_id" = "calendar_event"."id")::int`
+const productCount = sql<number>`(select count(*) from "partner_event_products" "pep" where "pep"."calendar_event_id" = "calendar_event"."id")::int`
 
 const columns = {
   id: calendarEvents.id,
@@ -50,6 +53,7 @@ const columns = {
   bannerUpdatedAt: calendarEvents.bannerUpdatedAt,
   catalogUrl: calendarEvents.catalogUrl,
   participantCount,
+  productCount,
 }
 
 function toRow(row: {
@@ -64,6 +68,7 @@ function toRow(row: {
   bannerUpdatedAt: Date | null
   catalogUrl: string | null
   participantCount: number
+  productCount: number
 }): PartnerEventRow {
   return {
     id: row.id,
@@ -77,6 +82,7 @@ function toRow(row: {
     bannerSrc: calendarBannerSrc(row.id, row.bannerUpdatedAt),
     catalogUrl: row.catalogUrl,
     participantCount: row.participantCount,
+    productCount: row.productCount,
   }
 }
 

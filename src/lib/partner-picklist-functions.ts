@@ -8,16 +8,15 @@ import { buildPicklist, type PicklistSourceRow } from './partner-picklist-rules'
 const idSchema = z.uuid()
 
 /**
- * Rekap  Orderan untuk satu event partner: jumlah qty per produk, ukuran, dan
- * variasi, dipisah per sumber (satuan atau aturan paket). Bundle dipecah jadi
- * barang per produk. Data pemesan, harga jual, dan fee tidak ikut.
+ * Rekap  Orderan untuk satu event partner: qty diminta dan qty disediakan
+ * (disetujui) per produk, ukuran, dan variasi, plus jastiper yang memesan.
+ * Bundle dipecah jadi barang per produk. Data pemesan, harga jual, dan fee
+ * tidak ikut.
  */
 export const getPartnerEventPicklist = createServerFn({ method: 'GET' })
   .validator(
     z.object({
       calendarEventId: idSchema,
-      /** null = semua, "satuan" = hanya satuan, atau id aturan paket. */
-      ruleFilter: z.string().nullable().optional(),
       /**
        * Rekap hanya jastiper dengan status ini (sama dengan chip di halaman
        * event). "semua" (bawaan) ikut menghitung draft.
@@ -38,7 +37,6 @@ export const getPartnerEventPicklist = createServerFn({ method: 'GET' })
       items,
       itemComponents,
       brands,
-      partnerPricingRules,
       partnerProducts,
       partnerVariants,
       partnerVariantValues,
@@ -56,12 +54,6 @@ export const getPartnerEventPicklist = createServerFn({ method: 'GET' })
         ),
       )
     if (!calendarEvent) throw new Error('Event tidak ditemukan')
-
-    const rules = await db
-      .select({ id: partnerPricingRules.id, name: partnerPricingRules.name })
-      .from(partnerPricingRules)
-      .where(eq(partnerPricingRules.partnerId, partner.id))
-    const ruleNameById = new Map(rules.map((r) => [r.id, r.name]))
 
     const allJastiperEvents = await db
       .select({ id: events.id, brandId: events.brandId })
@@ -81,7 +73,7 @@ export const getPartnerEventPicklist = createServerFn({ method: 'GET' })
       )
     }
     if (jastiperEvents.length === 0) {
-      return { rules, rows: [] }
+      return { rows: [] }
     }
     const brandIds = [...new Set(jastiperEvents.map((e) => e.brandId))]
     const brandRows = await db
@@ -157,30 +149,33 @@ export const getPartnerEventPicklist = createServerFn({ method: 'GET' })
       const orderBrand = brandByOrderId.get(item.orderId) ?? 'Jastiper'
       if (item.isBundle) {
         for (const c of componentRows.filter((c) => c.itemId === item.id)) {
+          // Dibatalkan partner: bisa disubmit ulang, jadi tidak dihitung lagi.
+          if (c.submitStatus === 'dibatalkan') continue
           source.push({
             productName: c.productName,
             size: c.size,
             variation: c.variation,
-            ruleId: item.partnerRuleId,
-            ruleName: item.partnerRuleId ? (ruleNameById.get(item.partnerRuleId) ?? null) : null,
             brandName: orderBrand,
             qty: item.qty * c.qty,
+            provided: c.submitStatus === 'disetujui',
           })
         }
-      } else if (item.partnerVariantId && variantMeta.has(item.partnerVariantId)) {
+      } else if (
+        item.submitStatus !== 'dibatalkan' &&
+        item.partnerVariantId &&
+        variantMeta.has(item.partnerVariantId)
+      ) {
         const meta = variantMeta.get(item.partnerVariantId)!
         source.push({
           productName: meta.productName,
           size: meta.size,
           variation: meta.variation,
-          ruleId: null,
-          ruleName: null,
           brandName: orderBrand,
           qty: item.qty,
+          provided: item.submitStatus === 'disetujui',
         })
       }
     }
 
-    const filter = data.ruleFilter ?? null
-    return { rules, rows: buildPicklist(source, filter) }
+    return { rows: buildPicklist(source) }
   })
