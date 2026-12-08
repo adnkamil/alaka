@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
-import { ChevronLeft, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import { ChevronLeft, Minus, Plus, Search, X } from 'lucide-react'
+import { useBackToClose } from '../lib/back-to-close'
 import type {
   PartnerEventItemCatalog,
   PartnerItemProduct,
@@ -37,6 +39,11 @@ interface PartnerCatalogPickerProps {
 
 const PINK = 'var(--app-danger)'
 
+/** Durasi animasi tutup sheet; samakan dengan `.app-sheet-*` di styles.css. */
+const SHEET_LEAVE_MS = 200
+/** Seret turun lebih dari ini (px) untuk menutup sheet. */
+const SHEET_DISMISS_PX = 110
+
 function rupiah(n: number) {
   return `Rp${n.toLocaleString('id-ID')}`
 }
@@ -50,6 +57,23 @@ function tintFor(name: string): string {
 
 function unique(values: Array<string | null>): Array<string> {
   return Array.from(new Set(values.filter((v): v is string => Boolean(v))))
+}
+
+/**
+ * Nilai unik yang dipakai varian, diurutkan sesuai urutan partner (`order`).
+ * Nilai yang tidak ada di `order` ditaruh di belakang, urutan aslinya tetap.
+ */
+function ordered(values: Array<string | null>, order: Array<string> | undefined): Array<string> {
+  const list = unique(values)
+  if (!order?.length) return list
+  const rank = (name: string) => {
+    const i = order.indexOf(name)
+    return i < 0 ? order.length : i
+  }
+  return list
+    .map((name, index) => ({ name, index }))
+    .sort((a, b) => rank(a.name) - rank(b.name) || a.index - b.index)
+    .map(({ name }) => name)
 }
 
 /** Foto variasi pertama (urut variasi), dipakai kalau produk belum punya foto. */
@@ -328,8 +352,8 @@ function VariantSheet({
   qtyLimit: number | null
   onClose: () => void
 }) {
-  const sizes = unique(product.variants.map((v) => v.size))
-  const variations = unique(product.variants.map((v) => v.variation))
+  const sizes = ordered(product.variants.map((v) => v.size), product.sizes)
+  const variations = ordered(product.variants.map((v) => v.variation), product.variations)
   const initial = product.variants.find((v) => v.id === initialVariantId) ?? null
   const [size, setSize] = useState<string | null>(initial?.size ?? (sizes.length === 1 ? sizes[0] : null))
   const [variation, setVariation] = useState<string | null>(
@@ -379,145 +403,263 @@ function VariantSheet({
           ? `Tambah jumlah · ${rupiah(variant.price * effQty)}`
           : `Tambah ke pesanan · ${rupiah(variant.price * effQty)}`
 
+  const totalStock = product.variants.reduce((sum, v) => sum + v.stock, 0)
+  const stockLabel = variant ? (soldOut ? 'Stok habis' : `Stok ${variant.stock}`) : `Stok ${totalStock}`
+
+  // --- Perilaku sheet: animasi tutup, seret turun, Escape, tombol back ---
+  const [leaving, setLeaving] = useState(false)
+  const [dragY, setDragY] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const dragStartY = useRef<number | null>(null)
+  const leaveTimer = useRef<number | undefined>(undefined)
+
+  /** Mainkan animasi turun dulu, baru jalankan `after` (tutup / simpan). */
+  const dismiss = (after: () => void) => {
+    if (leaving) return
+    setLeaving(true)
+    setDragging(false)
+    leaveTimer.current = window.setTimeout(after, SHEET_LEAVE_MS)
+  }
+  const close = () => dismiss(onClose)
+  const closeRef = useRef(close)
+  closeRef.current = close
+
+  useBackToClose(true, close)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current()
+    }
+    document.addEventListener('keydown', onKey)
+    // Halaman katalog di belakang tidak ikut ter-scroll selama sheet terbuka.
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+      window.clearTimeout(leaveTimer.current)
+    }
+  }, [])
+
+  const onDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (leaving || (e.target as HTMLElement).closest('button')) return
+    dragStartY.current = e.clientY
+    setDragging(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragStartY.current === null) return
+    setDragY(Math.max(0, e.clientY - dragStartY.current))
+  }
+  const onDragEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragStartY.current === null) return
+    const dy = e.clientY - dragStartY.current
+    dragStartY.current = null
+    setDragging(false)
+    if (dy > SHEET_DISMISS_PX) close()
+    else setDragY(0)
+  }
+
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label="Pilih varian">
-      <div className="flex max-h-[85dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-2xl" style={{ background: 'var(--app-card)' }}>
-        <div className="flex items-start gap-3">
-          {headerPhoto && (
-            <img
-              src={headerPhoto}
-              alt={variation ?? product.name}
-              className="h-20 w-20 flex-shrink-0 rounded-xl object-cover"
-            />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-xs" style={{ color: 'var(--app-text-soft)' }}>{mode === 'replace' ? 'Ubah varian' : 'Pilih varian'}</p>
-            <p className="font-semibold">{product.name}</p>
-            <p className="text-sm font-semibold" style={{ color: 'var(--app-accent)' }}>
-              {variant ? rupiah(variant.price) : 'Pilih ukuran dan variasi'}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Tutup">
-            <X size={18} />
-          </button>
-        </div>
-
-        {(product.rules ?? []).length > 0 && (
-          <div>
-            <p className="mb-2 text-xs" style={{ color: 'var(--app-text-soft)' }}>Paket</p>
-            <div className="flex flex-wrap gap-2">
-              {(product.rules ?? []).map((rule) => {
-                const inRule =
-                  size === null && sizes.length > 0
-                    ? null
-                    : ruleCoversVariant(
-                        { productIds: [product.id], productSizes: rule.productSizes },
-                        product.id,
-                        size,
-                      )
-                return (
-                  <Chip
-                    key={rule.id}
-                    label={rule.name}
-                    selected={inRule === true}
-                    disabled={inRule === false}
-                    filled
-                    onClick={() => {}}
-                  />
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {variations.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs" style={{ color: 'var(--app-text-soft)' }}>Variasi</p>
-            <div className="flex flex-wrap gap-2">
-              {variations.map((va) => (
-                <Chip
-                  key={va}
-                  label={va}
-                  image={variationPhotos[va] ?? null}
-                  selected={variation === va}
-                  disabled={!available('variation', va)}
-                  onClick={() => setVariation(va)}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-        {sizes.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs" style={{ color: 'var(--app-text-soft)' }}>Ukuran</p>
-            <div className="flex flex-wrap gap-2">
-              {sizes.map((s) => (
-                <Chip key={s} label={s} selected={size === s} disabled={!available('size', s)} onClick={() => setSize(s)} />
-              ))}
-            </div>
-          </div>
-        )}
-        {variant === null && (sizes.length > 0 || variations.length > 0) && (
-          <p className="text-xs" style={{ color: PINK }}>
-            {size && variation === null && variations.length > 0
-              ? `${label} tidak dijual. Pilih variasi lain.`
-              : 'Pilih variasi dan ukuran dulu.'}
-          </p>
-        )}
-
-        {variant && (
-          <p className="text-xs" style={{ color: soldOut ? PINK : 'var(--app-text-soft)' }}>
-            {soldOut ? 'Stok habis. Varian ini tidak bisa dipesan.' : `Stok tersedia: ${variant.stock}`}
-          </p>
-        )}
-
-        {mode === 'add' && alreadyInOrder > 0 && (
-          <p className="rounded-xl p-3 text-xs" style={{ background: 'var(--app-danger-soft)', color: PINK }}>
-            Varian ini sudah ada di pesanan (×{alreadyInOrder}). Jumlah akan ditambahkan ke barang yang sama, bukan baris baru.
-          </p>
-        )}
-
-        {qtyLimit !== null && (
-          <p className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
-            Maksimal {qtyLimit} pcs untuk barang ini.
-          </p>
-        )}
-        <div className="flex items-center justify-between">
-          <span className="text-sm">Jumlah</span>
-          <div className="flex items-center gap-3">
-            <button type="button" aria-label="Kurangi jumlah" onClick={() => setQty(Math.max(1, effQty - 1))} className="app-btn-outline !h-8 !w-8 !min-h-0 !p-0">
-              −
-            </button>
-            <span className="pm-num w-6 text-center font-bold">{effQty}</span>
-            <button type="button" aria-label="Tambah jumlah" onClick={() => setQty(Math.min(maxQty, effQty + 1))} disabled={effQty >= maxQty} className="app-btn-outline !h-8 !w-8 !min-h-0 !p-0">
-              +
-            </button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled={variant === null || soldOut || effQty > variant.stock}
-          onClick={() => {
-            if (!variant || soldOut) return
-            onPick({
-              partnerVariantId: variant.id,
-              productName: product.name,
-              label,
-              price: variant.price,
-              qty: effQty,
-            })
-          }}
-          className="app-btn-primary w-full"
-          style={{ minHeight: 44, fontSize: 14 }}
+    <div className="fixed inset-0 z-[70] flex items-end justify-center">
+      <div
+        className="app-sheet-backdrop absolute inset-0 bg-black/50"
+        data-state={leaving ? 'leaving' : 'open'}
+        onClick={close}
+        aria-hidden="true"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'replace' ? 'Ubah varian' : 'Pilih varian'}
+        className="app-sheet-panel relative flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl shadow-2xl"
+        style={{
+          background: 'var(--app-card)',
+          transform: leaving ? 'translateY(100%)' : dragY > 0 ? `translateY(${dragY}px)` : undefined,
+          transition: dragging ? 'none' : undefined,
+        }}
+      >
+        {/* Area pegangan: handle + ringkasan produk, bisa diseret turun untuk menutup. */}
+        <div
+          className="touch-none select-none px-5 pt-2"
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
         >
-          {ctaLabel}
-        </button>
-        {mode === 'replace' && onDelete && (
-          <button type="button" onClick={onDelete} className="text-sm font-semibold" style={{ color: PINK }}>
-            Hapus dari pesanan
+          <div className="mx-auto mb-3 h-1.5 w-10 rounded-full" style={{ background: 'var(--app-border)' }} aria-hidden="true" />
+          <div className="flex items-end gap-3 border-b pb-4" style={{ borderColor: 'var(--app-border)' }}>
+            {headerPhoto ? (
+              <img
+                src={headerPhoto}
+                alt={variation ?? product.name}
+                draggable={false}
+                className="h-24 w-24 flex-shrink-0 rounded-xl border object-cover"
+                style={{ borderColor: 'var(--app-border)' }}
+              />
+            ) : (
+              <span className="h-24 w-24 flex-shrink-0 rounded-xl" style={{ background: tintFor(product.name) }} aria-hidden="true" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-xl font-bold" style={{ color: 'var(--app-accent)' }}>
+                {variant ? rupiah(variant.price) : priceLabel(product)}
+              </p>
+              <p className="text-xs" style={{ color: soldOut ? PINK : 'var(--app-text-soft)' }}>
+                {stockLabel}
+              </p>
+              <p className="mt-1 line-clamp-2 text-sm font-semibold">{product.name}</p>
+              <p className="truncate text-xs" style={{ color: 'var(--app-text-soft)' }}>
+                {label ? `Dipilih: ${label}` : sizes.length || variations.length ? 'Belum pilih varian' : 'Tanpa varian'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Tutup"
+              className="-mt-1 -mr-2 flex h-11 w-11 flex-shrink-0 items-center justify-center self-start rounded-full"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
+          {(product.rules ?? []).length > 0 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold">Paket</p>
+              <div className="flex flex-wrap gap-2">
+                {(product.rules ?? []).map((rule) => {
+                  const inRule =
+                    size === null && sizes.length > 0
+                      ? null
+                      : ruleCoversVariant(
+                          { productIds: [product.id], productSizes: rule.productSizes },
+                          product.id,
+                          size,
+                        )
+                  return (
+                    <Chip
+                      key={rule.id}
+                      label={rule.name}
+                      selected={inRule === true}
+                      disabled={inRule === false}
+                      filled
+                      onClick={() => {}}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {variations.length > 0 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold">Variasi</p>
+              <div className="flex flex-wrap gap-2">
+                {variations.map((va) => (
+                  <Chip
+                    key={va}
+                    label={va}
+                    image={variationPhotos[va] ?? null}
+                    selected={variation === va}
+                    disabled={!available('variation', va)}
+                    onClick={() => setVariation(va)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          {sizes.length > 0 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold">Ukuran</p>
+              <div className="flex flex-wrap gap-2">
+                {sizes.map((s) => (
+                  <Chip key={s} label={s} selected={size === s} disabled={!available('size', s)} onClick={() => setSize(s)} />
+                ))}
+              </div>
+            </div>
+          )}
+          {variant === null && (sizes.length > 0 || variations.length > 0) && (
+            <p className="text-xs" style={{ color: PINK }}>
+              {size && variation === null && variations.length > 0
+                ? `${label} tidak dijual. Pilih variasi lain.`
+                : 'Pilih variasi dan ukuran dulu.'}
+            </p>
+          )}
+
+          {mode === 'add' && alreadyInOrder > 0 && (
+            <p className="rounded-xl p-3 text-xs" style={{ background: 'var(--app-danger-soft)', color: PINK }}>
+              Varian ini sudah ada di pesanan (×{alreadyInOrder}). Jumlah akan ditambahkan ke barang yang sama, bukan baris baru.
+            </p>
+          )}
+        </div>
+
+        <div
+          className="space-y-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          style={{ borderColor: 'var(--app-border)' }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold">Jumlah</p>
+              {qtyLimit !== null && (
+                <p className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
+                  Maksimal {qtyLimit} pcs
+                </p>
+              )}
+            </div>
+            <div className="flex items-center rounded-full border" style={{ borderColor: 'var(--app-border)' }}>
+              <button
+                type="button"
+                aria-label="Kurangi jumlah"
+                onClick={() => setQty(Math.max(1, effQty - 1))}
+                disabled={effQty <= 1}
+                className="flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-40"
+              >
+                <Minus size={16} />
+              </button>
+              <span className="pm-num w-8 text-center font-bold" aria-live="polite">{effQty}</span>
+              <button
+                type="button"
+                aria-label="Tambah jumlah"
+                onClick={() => setQty(Math.min(maxQty, effQty + 1))}
+                disabled={effQty >= maxQty}
+                className="flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-40"
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={variant === null || soldOut || effQty > variant.stock || leaving}
+            onClick={() => {
+              if (!variant || soldOut) return
+              const pick: CatalogPick = {
+                partnerVariantId: variant.id,
+                productName: product.name,
+                label,
+                price: variant.price,
+                qty: effQty,
+              }
+              dismiss(() => onPick(pick))
+            }}
+            className="app-btn-primary w-full"
+            style={{ minHeight: 48, fontSize: 15 }}
+          >
+            {ctaLabel}
           </button>
-        )}
+          {mode === 'replace' && onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="min-h-[40px] w-full text-sm font-semibold"
+              style={{ color: PINK }}
+            >
+              Hapus dari pesanan
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -549,10 +691,10 @@ function Chip({
       onClick={onClick}
       className={
         solid
-          ? 'rounded-2xl border px-4 py-2 text-sm font-semibold'
+          ? 'min-h-[40px] rounded-2xl border px-4 py-2 text-sm font-semibold'
           : image
-            ? 'flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm'
-            : 'rounded-full border px-3 py-1.5 text-sm'
+            ? 'flex min-h-[40px] items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm'
+            : 'min-h-[40px] rounded-full border px-4 py-1.5 text-sm'
       }
       style={{
         borderColor: selected ? 'var(--app-accent)' : 'var(--app-border)',

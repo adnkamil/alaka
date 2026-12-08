@@ -812,6 +812,44 @@ a {
   }
 }
 
+/* Bottom sheet ala e-commerce: naik dari bawah waktu dibuka, turun waktu
+   ditutup. Durasi tutup harus sama dengan `SHEET_LEAVE_MS` di
+   components/PartnerCatalogPicker.tsx. Posisi saat diseret diatur lewat
+   inline style, jadi transisinya dimatikan selama jari masih menyeret. */
+@keyframes app-sheet-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes app-sheet-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.app-sheet-backdrop {
+  animation: app-sheet-fade-in 220ms ease-out;
+  transition: opacity 200ms ease-in;
+}
+
+.app-sheet-backdrop[data-state='leaving'] {
+  opacity: 0;
+}
+
+.app-sheet-panel {
+  animation: app-sheet-slide-up 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 200ms ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sheet-backdrop,
+  .app-sheet-panel {
+    animation: none;
+    transition: opacity 120ms linear;
+  }
+}
+
 .site-footer {
   border-top: 1px solid var(--line);
   background: color-mix(in oklab, var(--header-bg) 84%, transparent 16%);

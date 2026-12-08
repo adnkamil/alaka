@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImagePlus, X } from 'lucide-react'
+import { ArrowDownUp, GripVertical, ImagePlus, X } from 'lucide-react'
 import {
   useEffect,
+  useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +23,7 @@ import PartnerTableToolbar from './ui/PartnerTableToolbar'
 import Pagination from './ui/Pagination'
 import { useClientPager } from '../lib/use-client-pager'
 import { usePartnerI18n, usePartnerT } from './PartnerI18n'
+import { isSizeOrderSorted, sortSizes } from '../lib/size-order'
 
 export type PartnerVariantEditorHandle = {
   /** `targetId` dipakai halaman tambah produk: id produk yang baru dibuat. */
@@ -425,6 +428,10 @@ export default function PartnerVariantEditor({
               onDraft={setNewVariation}
               onAdd={() => addValue('variation')}
               onRemove={(name) => removeValue('variation', name)}
+              onReorder={setVariations}
+              disabled={stockLocked}
+              reorderHint={v.reorderHint}
+              reorderLabel={v.reorderValue}
             />
             <ValueEditor
               label={v.size}
@@ -436,6 +443,12 @@ export default function PartnerVariantEditor({
               onDraft={setNewSize}
               onAdd={() => addValue('size')}
               onRemove={(name) => removeValue('size', name)}
+              onReorder={setSizes}
+              disabled={stockLocked}
+              sortLabel={v.sortSizes}
+              onSort={isSizeOrderSorted(sizes) ? undefined : () => setSizes(sortSizes(sizes))}
+              reorderHint={v.reorderHint}
+              reorderLabel={v.reorderValue}
             />
 
             <div className="flex flex-col gap-2">
@@ -680,16 +693,149 @@ function ValueEditor(props: {
   onDraft: (v: string) => void
   onAdd: () => void
   onRemove: (name: string) => void
+  /** Urutan baru nilai; disimpan sebagai `position` dan dipakai katalog jastiper. */
+  onReorder: (values: Array<string>) => void
+  disabled?: boolean
   addLabel: string
   removeLabel: (name: string) => string
+  reorderHint: string
+  reorderLabel: (name: string, position: number, total: number) => string
+  /** Tombol urutkan otomatis; disembunyikan kalau undefined (mis. sudah urut). */
+  onSort?: () => void
+  sortLabel?: string
 }) {
+  const group = useId()
+  const [dragging, setDragging] = useState<string | null>(null)
+  const canReorder = !props.disabled && props.values.length > 1
+
+  // Animasi FLIP: waktu urutan berubah (diseret / diurutkan otomatis), chip
+  // meluncur dari posisi lama ke posisi baru, bukan langsung lompat.
+  const listRef = useRef<HTMLDivElement>(null)
+  const chipRefs = useRef(new Map<string, HTMLElement>())
+  const lastPositions = useRef(new Map<string, { x: number; y: number }>())
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) {
+      lastPositions.current = new Map()
+      return
+    }
+    // Posisi relatif ke wadah, supaya scroll halaman tidak dianggap perpindahan.
+    const origin = list.getBoundingClientRect()
+    const next = new Map<string, { x: number; y: number }>()
+    for (const [name, el] of chipRefs.current) {
+      next.set(name, { x: el.offsetLeft, y: el.offsetTop })
+    }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!reduceMotion && origin.width > 0) {
+      for (const [name, el] of chipRefs.current) {
+        const prev = lastPositions.current.get(name)
+        const now = next.get(name)
+        if (!prev || !now) continue
+        const dx = prev.x - now.x
+        const dy = prev.y - now.y
+        if (dx === 0 && dy === 0) continue
+        el.animate(
+          [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }],
+          { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+        )
+      }
+    }
+    lastPositions.current = next
+  }, [props.values])
+
+  function moveTo(name: string, index: number) {
+    const from = props.values.indexOf(name)
+    if (from < 0 || index < 0 || index >= props.values.length || from === index) return
+    const next = props.values.filter((item) => item !== name)
+    next.splice(index, 0, name)
+    props.onReorder(next)
+  }
+
+  function onPointerDown(e: React.PointerEvent<HTMLSpanElement>, value: string) {
+    if (!canReorder || (e.target as HTMLElement).closest('button')) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragging(value)
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLSpanElement>) {
+    if (dragging === null) return
+    // Chip yang sedang di bawah jari/kursor menentukan posisi tujuan.
+    const over = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>('[data-reorder-value]')
+    if (!over || over.dataset.reorderGroup !== group) return
+    const target = over.dataset.reorderValue
+    if (target === undefined || target === dragging) return
+    // Baru pindah setelah melewati tengah chip tujuan, supaya chip yang lebarnya
+    // beda tidak bolak-balik bertukar tempat.
+    const to = props.values.indexOf(target)
+    const forward = to > props.values.indexOf(dragging)
+    const box = over.getBoundingClientRect()
+    const middle = box.left + box.width / 2
+    if (forward ? e.clientX < middle : e.clientX > middle) return
+    moveTo(dragging, to)
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLSpanElement>, value: string) {
+    if (!canReorder) return
+    const index = props.values.indexOf(value)
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      moveTo(value, index - 1)
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      moveTo(value, index + 1)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-2">
       <span className="text-xs font-semibold">{props.label}</span>
       {props.values.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {props.values.map((value) => (
-            <span key={value} className="pm-chip">
+        <div ref={listRef} className="relative flex flex-wrap gap-2">
+          {props.values.map((value, index) => (
+            <span
+              key={value}
+              ref={(el) => {
+                if (el) chipRefs.current.set(value, el)
+                else chipRefs.current.delete(value)
+              }}
+              data-reorder-group={group}
+              data-reorder-value={value}
+              tabIndex={canReorder ? 0 : undefined}
+              aria-label={
+                canReorder ? props.reorderLabel(value, index + 1, props.values.length) : undefined
+              }
+              onPointerDown={(e) => onPointerDown(e, value)}
+              onPointerMove={onPointerMove}
+              onPointerUp={() => setDragging(null)}
+              onPointerCancel={() => setDragging(null)}
+              onKeyDown={(e) => onKeyDown(e, value)}
+              className={`pm-chip select-none ${canReorder ? 'cursor-grab touch-none' : ''} ${
+                dragging === value ? 'cursor-grabbing' : ''
+              }`}
+              style={{
+                // Chip "terangkat" waktu dipegang: sedikit membesar + bayangan.
+                transition: 'scale 150ms ease, box-shadow 150ms ease, border-color 150ms ease',
+                position: 'relative',
+                ...(dragging === value
+                  ? {
+                      scale: '1.08',
+                      zIndex: 1,
+                      borderColor: 'var(--app-accent)',
+                      boxShadow: '0 8px 20px rgb(0 0 0 / 0.16)',
+                    }
+                  : null),
+              }}
+            >
+              {canReorder && (
+                <GripVertical
+                  size={14}
+                  aria-hidden="true"
+                  className="-ml-1"
+                  style={{ color: 'var(--app-text-soft)' }}
+                />
+              )}
               {value}
               <button
                 type="button"
@@ -702,6 +848,24 @@ function ValueEditor(props: {
               </button>
             </span>
           ))}
+        </div>
+      )}
+      {canReorder && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
+            {props.reorderHint}
+          </span>
+          {props.onSort && props.sortLabel && (
+            <button
+              type="button"
+              onClick={props.onSort}
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold"
+              style={{ color: 'var(--app-accent)' }}
+            >
+              <ArrowDownUp size={14} aria-hidden="true" />
+              {props.sortLabel}
+            </button>
+          )}
         </div>
       )}
       <div className="flex gap-2">

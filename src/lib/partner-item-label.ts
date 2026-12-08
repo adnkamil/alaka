@@ -31,6 +31,10 @@ export interface PartnerItemProduct {
   photoUrl?: string | null
   /** Foto per variasi (nama variasi -> URL). Variasi tanpa foto tidak punya entri. */
   variationPhotos?: Record<string, string>
+  /** Nama ukuran sesuai urutan yang diatur partner (mis. S, M, L, XL). */
+  sizes?: Array<string>
+  /** Nama variasi sesuai urutan yang diatur partner. */
+  variations?: Array<string>
   /** Semua aturan paket yang memuat produk ini (kosong kalau tidak ada / bukan PRO). */
   rules?: Array<PartnerItemRule>
   variants: Array<PartnerItemVariant>

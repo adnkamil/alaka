@@ -141,6 +141,7 @@ export async function loadEventPartnerItemCatalog(
           variantId: partnerVariantValues.variantId,
           type: partnerOptionGroups.type,
           value: partnerOptionValues.name,
+          position: partnerOptionValues.position,
           imageUrl: partnerOptionValues.imageUrl,
         })
         .from(partnerVariantValues)
@@ -186,6 +187,27 @@ export async function loadEventPartnerItemCatalog(
     variationPhotosByProduct.set(productId, photos)
   }
 
+  // Urutan ukuran/variasi per produk mengikuti `position` yang diatur partner
+  // (mis. S, M, L, XL), bukan urutan varian dari database.
+  const optionOrderByProduct = new Map<
+    string,
+    { ukuran: Map<string, number>; variasi: Map<string, number> }
+  >()
+  for (const row of valueRows) {
+    const productId = productOfVariant.get(row.variantId)
+    if (!productId) continue
+    const order = optionOrderByProduct.get(productId) ?? {
+      ukuran: new Map<string, number>(),
+      variasi: new Map<string, number>(),
+    }
+    order[row.type].set(row.value, row.position)
+    optionOrderByProduct.set(productId, order)
+  }
+  const orderedNames = (positions: Map<string, number> | undefined) =>
+    [...(positions ?? new Map<string, number>()).entries()]
+      .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))
+      .map(([name]) => name)
+
   return {
     isPartnerEvent: true,
     rules: activeRules.map((r) => ({
@@ -201,6 +223,8 @@ export async function loadEventPartnerItemCatalog(
         name: product.name,
         photoUrl: partnerProductPhotoUrl(product.id, product.photoUpdatedAt),
         variationPhotos: variationPhotosByProduct.get(product.id) ?? {},
+        sizes: orderedNames(optionOrderByProduct.get(product.id)?.ukuran),
+        variations: orderedNames(optionOrderByProduct.get(product.id)?.variasi),
         rules: rulesByProduct.get(product.id) ?? [],
         variants: variantRows
           .filter((v) => v.productId === product.id)
