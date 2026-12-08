@@ -1566,7 +1566,7 @@ export const notifications = pgTable(
     brandId: uuid('brand_id').references(() => brands.id, {
       onDelete: 'cascade',
     }),
-    kind: varchar().notNull(), // 'event_baru' | 'info_alaka' | 'status_pesanan'
+    kind: varchar().notNull(), // 'event_baru' | 'info_alaka' | 'status_pesanan' | 'slot_dibuka' | 'pengingat_minimal' | 'minimal_pembelian'
     title: varchar().notNull(),
     body: text(),
     target: varchar().notNull().default('none'), // 'none' | 'beranda' | 'kalender' | 'keuangan' | 'profil' | 'event'
@@ -1582,12 +1582,25 @@ export const notifications = pgTable(
     eventId: uuid('event_id').references(() => events.id, {
       onDelete: 'cascade',
     }),
+    /**
+     * Kunci anti-dobel untuk notifikasi yang dibuat otomatis saat app dibuka
+     * (mis. `slot_dibuka:<eventId>`). Null = tanpa pengaman.
+     */
+    dedupKey: varchar('dedup_key'),
+    /**
+     * Tagihan partner yang dibuka saat notifikasi `tagihan` diklik. SET NULL:
+     * kalau tagihannya hilang, klik jatuh ke halaman event (`eventId`).
+     */
+    invoiceId: uuid('invoice_id').references((): AnyPgColumn => invoices.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (table) => [
     index('notifications_brand_created_idx').on(table.brandId, table.createdAt),
+    uniqueIndex('notifications_dedup_key_unique').on(table.dedupKey),
   ],
 )
 

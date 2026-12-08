@@ -208,7 +208,6 @@ const EXACT: Record<string, string> = {
   'Submit tidak ditemukan di event ini.': 'Submission not found in this event.',
   'Satu tagihan hanya untuk satu jastiper.':
     'One invoice can only be for one jastiper.',
-  'Tagihan tidak valid.': 'Invalid invoice.',
   'Tagihan tidak bisa dibatalkan karena jastiper sudah mengaku bayar. Tolak bukti bayarnya dulu.':
     'The invoice cannot be cancelled because the jastiper says they have paid. Reject the payment proof first.',
   'Tagihan sudah lunas dan tidak bisa dibatalkan.':

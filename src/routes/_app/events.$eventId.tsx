@@ -62,6 +62,7 @@ import type { OrderItemView } from '../../components/OrderItemList'
 import { useEventInvoices } from '../../components/EventInvoicesSection'
 import EventSlotAction from '../../components/EventSlotAction'
 import EventSlotBanner from '../../components/EventSlotBanner'
+import MinPurchaseProgress from '../../components/MinPurchaseProgress'
 import BoothSearchButton from '../../components/BoothSearch'
 import {
   removeBundleComponent,
@@ -402,10 +403,7 @@ function EventDetailPage() {
     queryKey: ['event', eventId],
     queryFn: () => getEventDetail({ data: { id: eventId } }),
   })
-  const { data: event } = useSuspenseQuery(query)
-  // Alur slot partner: setelah submit, isi pesanan terkunci (server juga menolak).
-  // Alur submit bertahap: kunci per barang (lihat assertQtyEditable), bukan per event.
-  const ordersLocked = false
+  const { data: event, dataUpdatedAt: eventUpdatedAt } = useSuspenseQuery(query)
 
   // Jaga-jaga: URL `?addOrder=true` pada event nonaktif tidak boleh membuka form
   // tambah pesanan (servernya juga sudah menolak `createOrder`-nya) — biar UI
@@ -1071,7 +1069,7 @@ function EventDetailPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={!event.isActive || ordersLocked}
+                    disabled={!event.isActive || event.isPartnerEvent}
                     onClick={() => {
                       setShowEventMenu(false)
                       setShowImportOrders(true)
@@ -1103,7 +1101,9 @@ function EventDetailPage() {
                   className="mt-2 text-xs leading-snug"
                   style={{ color: 'var(--app-text-soft)' }}
                 >
-                  {!event.isActive
+                  {event.isPartnerEvent
+                    ? 'Import tidak tersedia di event partner. Tambah pesanan lewat katalog partner.'
+                    : !event.isActive
                     ? 'Event nonaktif — aktifkan dulu untuk import pesanan.'
                     : event.orders.length === 0
                       ? 'Belum ada pesanan untuk diexport.'
@@ -1178,6 +1178,11 @@ function EventDetailPage() {
                 params: { eventId },
               })
             }
+          />
+          <MinPurchaseProgress
+            eventId={eventId}
+            refreshKey={eventUpdatedAt}
+            className="mb-4"
           />
           {unpaidInvoiceCount > 0 && (
             <button
@@ -1787,7 +1792,6 @@ function EventDetailPage() {
                       </div>
                     </div>
                   )}
-                  {!ordersLocked && (
                   <div
                     className="mt-2 flex gap-2 border-t pt-3"
                     style={{ borderColor: 'var(--app-border)' }}
@@ -1848,7 +1852,6 @@ function EventDetailPage() {
                       Hapus
                     </button>
                   </div>
-                  )}
                 </div>
                 </div>
                 </div>
@@ -1903,7 +1906,7 @@ function EventDetailPage() {
         </div>
       )}
 
-      {event.isActive && !ordersLocked && (
+      {event.isActive && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 mx-auto flex max-w-lg justify-end px-6">
           <button
             onClick={() => openSheet({ type: 'create' })}

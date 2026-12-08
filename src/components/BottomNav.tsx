@@ -12,9 +12,9 @@ interface TabDef {
 
 const TABS: Array<TabDef> = [
   { to: '/', label: 'Beranda', icon: Home },
-  { to: '/keuangan', label: 'Keuangan', icon: Wallet },
-  { to: '/pesanan/new', label: 'Tambah', icon: Plus, isFab: true },
   { to: '/kalender', label: 'Event', icon: CalendarDays },
+  { to: '/pesanan/new', label: 'Tambah', icon: Plus, isFab: true },
+  { to: '/keuangan', label: 'Keuangan', icon: Wallet },
   { to: '/profil', label: 'Profil', icon: User },
 ]
 

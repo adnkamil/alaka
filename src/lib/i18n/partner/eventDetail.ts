@@ -137,6 +137,8 @@ const en = {
     minPurchaseHint:
       'Applies to each jastiper’s first submission, counted after bundle pricing. Locked once the slot opens.',
     minPurchaseLocked: 'The slot has opened, so the minimum can no longer change.',
+    createHint:
+      'Optional. Leave both times empty to let jastipers send orders anytime. You can change this later on the event page.',
     save: 'Save slot',
     saved: 'Slot settings saved.',
     queue: 'Jastiper queue',
@@ -276,6 +278,8 @@ const id: typeof en = {
     minPurchaseHint:
       'Berlaku untuk submit pertama tiap jastiper, dihitung setelah harga paket. Terkunci saat slot dibuka.',
     minPurchaseLocked: 'Slot sudah dibuka, jadi minimal tidak bisa diubah.',
+    createHint:
+      'Opsional. Kosongkan kedua waktu kalau jastiper boleh kirim pesanan kapan saja. Bisa diubah nanti di halaman event.',
     save: 'Simpan slot',
     saved: 'Pengaturan slot disimpan.',
     queue: 'Antrean jastiper',

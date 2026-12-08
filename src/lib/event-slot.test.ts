@@ -4,6 +4,7 @@ import {
   deriveSlotStatus,
   formatRemaining,
   isSlotEnabled,
+  parseSlotWindowInput,
   parseWibLocal,
   partnerStatusBadge,
   partnerStatusFilterKey,
@@ -228,5 +229,42 @@ describe('slotWindowWarnings', () => {
     const ok = new Date('2026-11-11T10:00:00Z')
     assert.deepEqual(slotWindowWarnings({ closesAt: ok, eventEndDate: '2026-11-11' }), [])
     assert.deepEqual(slotWindowWarnings({ closesAt: null, eventEndDate: '2026-11-11' }), [])
+  })
+})
+
+describe('parseSlotWindowInput', () => {
+  it('kosong keduanya = tanpa slot', () => {
+    assert.deepEqual(parseSlotWindowInput({ opensAt: '', closesAt: '' }), {
+      opensAt: null,
+      closesAt: null,
+    })
+  })
+
+  it('jam dinding WIB jadi waktu UTC', () => {
+    const result = parseSlotWindowInput({
+      opensAt: '2026-12-10T09:00',
+      closesAt: '2026-12-11T21:00',
+    })
+    assert.equal(result.opensAt?.toISOString(), '2026-12-10T02:00:00.000Z')
+    assert.equal(result.closesAt?.toISOString(), '2026-12-11T14:00:00.000Z')
+  })
+
+  it('menolak isian setengah, format salah, dan tutup sebelum buka', () => {
+    assert.throws(
+      () => parseSlotWindowInput({ opensAt: '2026-12-10T09:00', closesAt: '' }),
+      /kosongkan keduanya/,
+    )
+    assert.throws(
+      () => parseSlotWindowInput({ opensAt: '10/12/2026', closesAt: '' }),
+      /Waktu buka slot tidak valid/,
+    )
+    assert.throws(
+      () =>
+        parseSlotWindowInput({
+          opensAt: '2026-12-10T09:00',
+          closesAt: '2026-12-10T09:00',
+        }),
+      /harus setelah waktu buka/,
+    )
   })
 })

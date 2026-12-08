@@ -275,6 +275,12 @@ export async function insertPartnerEvent(input: {
   bannerUpdatedAt: Date | null
   /** Link katalog yang sudah divalidasi (null = tanpa katalog). */
   catalogUrl: string | null
+  /** Slot yang sudah divalidasi; semua null = tanpa slot. */
+  slot: {
+    opensAt: Date | null
+    closesAt: Date | null
+    minPurchase: number | null
+  }
 }) {
   await db.insert(calendarEvents).values({
     id: input.id,
@@ -288,6 +294,10 @@ export async function insertPartnerEvent(input: {
     exhibitors: [input.exhibitor],
     bannerUpdatedAt: input.bannerUpdatedAt,
     catalogUrl: input.catalogUrl,
+    slotOpensAt: input.slot.opensAt,
+    slotClosesAt: input.slot.closesAt,
+    minPurchaseAmount:
+      input.slot.minPurchase === null ? null : String(input.slot.minPurchase),
   })
 }
 

@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Megaphone,
   ReceiptText,
+  ShoppingBag,
 } from 'lucide-react'
 import { unreadNotificationsQuery } from '../../components/NotificationBell'
 import {
@@ -79,6 +80,13 @@ function NotifikasiPage() {
       })
       return
     }
+    if (item.invoiceId) {
+      navigate({
+        to: '/tagihan-partner/$invoiceId',
+        params: { invoiceId: item.invoiceId },
+      })
+      return
+    }
     if (item.target === 'event' && item.eventId) {
       navigate({ to: '/events/$eventId', params: { eventId: item.eventId } })
       return
@@ -128,7 +136,11 @@ function NotifikasiPage() {
               ? CalendarDays
               : item.kind === 'tagihan'
                 ? ReceiptText
-                : Megaphone
+                : item.kind === 'slot_dibuka' ||
+                    item.kind === 'pengingat_minimal' ||
+                    item.kind === 'minimal_pembelian'
+                  ? ShoppingBag
+                  : Megaphone
           const unread = unreadIds.has(item.id)
           const clickable = hasAction(item)
           const content = (

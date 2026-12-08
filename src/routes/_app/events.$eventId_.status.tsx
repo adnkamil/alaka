@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronRight, Clock, Lock, Receipt, Send } from 'lucide-react'
+import MinPurchaseProgress from '../../components/MinPurchaseProgress'
 import EventInvoicesSection, {
   useEventInvoices,
 } from '../../components/EventInvoicesSection'
@@ -341,6 +342,8 @@ function EventStatusPage() {
           </section>
         )}
 
+
+        {!submitted && <MinPurchaseProgress eventId={eventId} />}
 
         {(status === 'draft' || summary.canSubmit) && (
           <section className="app-card p-4">

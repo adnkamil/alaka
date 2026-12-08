@@ -10,6 +10,7 @@ import { findMergeTarget, mergeItemLines, mergePaidAmount } from './order-merge'
 import { MAX_IMPORT_ORDERS } from './order-import'
 import { derivePaymentStatus } from './order-totals'
 import { lineTotal, partitionLockedItems } from './partner-bundle-lock'
+import { isPartnerLinked } from './partner-event-items'
 
 /**
  * Import banyak pesanan sekaligus dari file Excel/CSV (halaman Detail Event).
@@ -78,6 +79,14 @@ export const importOrders = createServerFn({ method: 'POST' })
     if (!event.isActive) {
       throw new Error(
         'Event ini sedang nonaktif. Aktifkan dulu lewat menu ⋮ di halaman event untuk menambah pesanan baru.',
+      )
+    }
+
+    // Di event partner barang wajib dari katalog partner (harga dan stok dari
+    // varian), sedangkan baris import hanya berisi nama dan harga bebas.
+    if (await isPartnerLinked(event.calendarEventId)) {
+      throw new Error(
+        'Import tidak tersedia di event partner. Tambah pesanan lewat katalog partner.',
       )
     }
 

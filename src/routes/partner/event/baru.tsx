@@ -3,7 +3,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import PartnerEventForm from '../../../components/PartnerEventForm'
 import { usePartnerT } from '../../../components/PartnerI18n'
-import type { PartnerEventFormValue } from '../../../components/PartnerEventForm'
+import type {
+  PartnerEventFormValue,
+  PartnerEventSlotValue,
+} from '../../../components/PartnerEventForm'
 import { createPartnerEvent } from '../../../lib/partner-event-functions'
 import { setPartnerEventProducts } from '../../../lib/partner-event-product-functions'
 import { partnerProductsQuery } from '../../../lib/queries'
@@ -24,6 +27,7 @@ function NewPartnerEventPage() {
   async function handleSubmit(
     value: PartnerEventFormValue,
     productIds: Array<string>,
+    slot?: PartnerEventSlotValue,
   ) {
     // `exhibitors` tidak dikirim: diisi server dengan nama partner.
     const { exhibitors: _exhibitors, banner, ...fields } = value
@@ -32,6 +36,7 @@ function NewPartnerEventPage() {
         ...fields,
         // Event baru belum punya banner, jadi hanya "upload" yang relevan.
         banner: banner?.type === 'upload' ? banner : undefined,
+        slot,
       },
     })
     // Produk event dipilih di form, jadi disimpan setelah event terbuat.
@@ -70,6 +75,7 @@ function NewPartnerEventPage() {
         breadcrumb={t.event.createCrumb}
         submitLabel={t.event.createSubmit}
         products={products}
+        withSlot
         initialValue={{
           name: '',
           location: '',

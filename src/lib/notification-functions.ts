@@ -6,6 +6,18 @@ import { notificationReads, notifications } from '../db/schema'
 import { getSessionUser } from './auth'
 import { brandIdOf } from './brand'
 import { requireAdminUser } from './admin'
+import { materializeSlotNotifications } from './slot-notification-queries'
+
+/**
+ * Notifikasi slot yang sudah waktunya dibuat dulu sebelum daftar/badge dibaca
+ * (lihat `materializeSlotNotifications`). Gagal di sini tidak boleh membuat
+ * lonceng ikut gagal.
+ */
+async function syncSlotNotifications(brandId: string) {
+  await materializeSlotNotifications(brandId).catch((err) =>
+    console.error('[notifikasi] slot gagal dibuat', err),
+  )
+}
 
 async function requireUser() {
   const user = await getSessionUser()
@@ -39,6 +51,8 @@ export type NotificationItem = {
   calendarEventId: string | null
   /** Event belanja jastiper yang dituju (target 'event'). */
   eventId: string | null
+  /** Tagihan partner yang dibuka; didahulukan dari `eventId` kalau terisi. */
+  invoiceId: string | null
   createdAt: string
   isRead: boolean
 }
@@ -58,6 +72,7 @@ function asTarget(value: string): NotificationTarget {
 export const fetchNotifications = createServerFn({ method: 'GET' }).handler(
   async (): Promise<Array<NotificationItem>> => {
     const user = await requireUser()
+    await syncSlotNotifications(brandIdOf(user))
     const rows = await db
       .select({
         id: notifications.id,
@@ -67,6 +82,7 @@ export const fetchNotifications = createServerFn({ method: 'GET' }).handler(
         target: notifications.target,
         calendarEventId: notifications.calendarEventId,
         eventId: notifications.eventId,
+        invoiceId: notifications.invoiceId,
         createdAt: notifications.createdAt,
         readAt: notificationReads.readAt,
       })
@@ -90,6 +106,7 @@ export const fetchNotifications = createServerFn({ method: 'GET' }).handler(
       target: asTarget(r.target),
       calendarEventId: r.calendarEventId,
       eventId: r.eventId,
+      invoiceId: r.invoiceId,
       createdAt: r.createdAt.toISOString(),
       isRead: r.readAt !== null,
     }))
@@ -101,6 +118,7 @@ export const fetchUnreadNotificationCount = createServerFn({
   method: 'GET',
 }).handler(async () => {
   const user = await requireUser()
+  await syncSlotNotifications(brandIdOf(user))
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(notifications)

@@ -184,7 +184,11 @@ function CheckOrdersPage() {
               }}
             >
               <p className="font-semibold">
-                Tidak ikut dihitung (varian sudah tidak ada di partner)
+                Tidak ikut dihitung: barang ini tidak ada di katalog partner
+              </p>
+              <p className="mt-0.5">
+                Ganti dengan barang dari katalog atau hapus dari pesanan.
+                Partner tidak akan menagih barang ini.
               </p>
               <ul className="mt-1">
                 {preview.unpriced.map((row) => (
