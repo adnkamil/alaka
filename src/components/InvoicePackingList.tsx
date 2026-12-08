@@ -70,9 +70,9 @@ export default function InvoicePackingList({
           type="button"
           onClick={() => window.print()}
           className="app-btn-outline gap-1.5"
-          style={{ minHeight: 36, fontSize: 12 }}
+          style={{ minHeight: 44, fontSize: 13 }}
         >
-          <Printer size={14} />
+          <Printer size={16} aria-hidden />
           {iv.printShort}
         </button>
       </div>
@@ -198,13 +198,13 @@ function PackingSheet({
         </div>
       </section>
 
-      <table className="inv-table inv-table--packing">
+      <table className="inv-table inv-table--grid inv-table--packing">
         <thead>
           <tr>
             <th className="inv-c-check">{iv.packingOk}</th>
             <th>{iv.packingItem}</th>
             <th className="inv-c-opt">{iv.packingVariation}</th>
-            <th className="inv-c-opt">{iv.packingSize}</th>
+            <th className="inv-c-size">{iv.packingSize}</th>
             <th className="inv-c-qty">{iv.packingPcs}</th>
           </tr>
         </thead>
@@ -216,17 +216,17 @@ function PackingSheet({
                 <td className="inv-c-check">
                   <span className="inv-checkbox">{checked.has(item.name) ? '✓' : ''}</span>
                 </td>
-                <td className="inv-strong">{product}</td>
+                <td>{product}</td>
                 <td className="inv-c-opt">{variation ?? '–'}</td>
-                <td className="inv-c-opt">{size ?? '–'}</td>
-                <td className="inv-c-qty inv-qty-big">{item.qty}</td>
+                <td className="inv-c-size">{size ?? '–'}</td>
+                <td className="inv-c-qty inv-bold">{item.qty}</td>
               </tr>
             )
           })}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={4} className="inv-strong">
+            <td colSpan={4} className="inv-bold">
               {iv.packingTotalRow}
             </td>
             <td className="inv-c-qty inv-qty-big">{totalPcs}</td>

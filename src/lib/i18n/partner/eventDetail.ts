@@ -7,6 +7,7 @@ const en = {
   filterReady: 'Ready to invoice',
   filterBilled: 'Invoiced',
   filterReview: 'Payment review',
+  filterPaid: 'Paid',
   filterLabel: 'Submission filter',
   replacementTitle:
     'The jastiper replaced rejected items. Only the replacements need checking, and this submission is checked before the regular queue.',
@@ -29,6 +30,7 @@ const en = {
   sendInvoice: 'Send invoice',
   orderRecap: 'Order Recap',
   eventAnalysis: 'Event Analysis',
+  reports: 'Reports',
   online: 'Online',
   offline: 'Offline',
   contentTabs: 'Event content',
@@ -171,6 +173,7 @@ const id: typeof en = {
   filterReady: 'Siap ditagih',
   filterBilled: 'Sudah ditagih',
   filterReview: 'Review pembayaran',
+  filterPaid: 'Lunas',
   filterLabel: 'Filter submit',
   replacementTitle:
     'Jastiper mengganti barang yang ditolak. Hanya barang penggantinya yang perlu dicek, dan submit ini dicek lebih dulu dari antrean biasa.',
@@ -192,6 +195,7 @@ const id: typeof en = {
   sendInvoice: 'Kirim tagihan',
   orderRecap: 'Rekap Orderan',
   eventAnalysis: 'Analisa Event',
+  reports: 'Laporan',
   online: 'Online',
   offline: 'Offline',
   contentTabs: 'Isi event',

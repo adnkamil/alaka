@@ -955,6 +955,36 @@ a {
   border-radius: 12px;
 }
 
+/* Baris tautan navigasi di dalam kartu (mis. Laporan di sidebar event). */
+.pm-row-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.pm-row-link:hover {
+  background: var(--pm-tint);
+}
+
+.pm-row-link:active {
+  background: #ecdfc8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-row-link {
+    transition: none;
+  }
+}
+
 .pm-display {
   font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
   font-weight: 700;
@@ -1262,7 +1292,8 @@ select.pa-select {
 /* Tagihan bergaya spreadsheet: garis di semua sel, Submit dan Jumlah paket digabung. */
 .inv-table--grid th,
 .inv-table--grid td { border: 1px solid var(--inv-line); vertical-align: middle; }
-.inv-table--grid .inv-c-money { white-space: normal; }
+.inv-table--grid td { font-size: 12px; padding: 8px 10px; }
+.inv-table--grid .inv-c-money { width: 160px; white-space: normal; }
 .inv-table--grid .inv-c-money .inv-strong { white-space: nowrap; }
 .inv-table--grid .inv-sub { font-size: 10px; }
 .inv-c-submit { width: 64px; text-align: center !important; }
@@ -1296,9 +1327,8 @@ select.pa-select {
 .inv-sheet--packing .inv-box-title { font-size: 13px; }
 .inv-sheet--packing .inv-doc { font-size: 15px; }
 .inv-table--packing { margin-top: 14px; }
-.inv-table--packing th { padding: 6px 8px; font-size: 10px; }
-.inv-table--packing td { padding: 4px 8px; }
-.inv-table--packing tfoot td { border-bottom: 0; border-top: 2px solid var(--inv-ink); }
+/* Packing memakai grid yang sama dengan invoice; baris total diberi latar tint. */
+.inv-table--packing tfoot td { background: var(--inv-tint); }
 .inv-c-check { width: 36px; text-align: center !important; }
 .inv-c-opt { width: 130px; }
 .inv-checkbox {
@@ -1317,15 +1347,20 @@ select.pa-select {
   .inv-boxes { grid-template-columns: 1fr; }
   .inv-summary { flex-direction: column; }
   .inv-totals, .inv-pay { width: 100%; max-width: none; }
-  .inv-c-money { width: 90px; }
+  .inv-c-money,
+  .inv-table--grid .inv-c-money { width: 110px; }
   .inv-c-opt { width: 80px; }
 }
 
 @media print {
-  @page { size: A4; margin: 12mm; }
+  /* Margin halaman 0: browser tidak punya ruang untuk header/footer bawaannya
+     (tanggal, judul, URL, nomor halaman). Margin kertas dipindah ke padding
+     lembar; `clone` mengulang padding itu di setiap halaman lanjutan. */
+  @page { size: A4; margin: 0; }
   html, body { background: #fff !important; }
   .inv-sheet {
-    max-width: none; border: 0; border-radius: 0; padding: 0; overflow: visible;
+    max-width: none; border: 0; border-radius: 0; padding: 12mm; overflow: visible;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .inv-sheet + .inv-sheet { break-before: page; }

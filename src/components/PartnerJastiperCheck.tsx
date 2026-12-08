@@ -320,55 +320,56 @@ export default function PartnerJastiperCheck({
     )
   }
 
+  // Pencarian ada di baris judul submit (lihat SubmitBlock), supaya baris itu
+  // tidak menyisakan ruang kosong dan tidak perlu baris terpisah.
+  const searchField = (
+    <div className="relative w-full sm:ml-auto sm:w-[260px] sm:shrink-0">
+      <Search
+        size={17}
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+        style={{ color: 'var(--app-text-soft)' }}
+      />
+      <input
+        type="search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder={c.searchProduct}
+        aria-label={c.searchProduct}
+        className="app-input pl-10"
+        style={{ height: 42, borderRadius: 12 }}
+      />
+    </div>
+  )
+
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
       <div className="flex min-w-0 flex-col gap-3">
-        {/* Chip submit di kiri, pencarian di kanan dalam satu baris (di layar
-            kecil pencarian di atas), supaya baris atas tidak menyisakan ruang kosong. */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:order-2 sm:ml-auto sm:w-[280px] sm:shrink-0">
-            <Search
-              size={17}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
-              style={{ color: 'var(--app-text-soft)' }}
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={c.searchProduct}
-              aria-label={c.searchProduct}
-              className="app-input pl-10"
-              style={{ height: 42, borderRadius: 12 }}
-            />
+        {submissions.length > 1 && (
+          <div
+            ref={tabListRef}
+            className="relative -mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:thin]"
+            role="tablist"
+            aria-label={c.pickSubmission}
+          >
+            {submissions.map((x) => (
+              <button
+                key={x.submitNo}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === x.submitNo}
+                onClick={() => setTab(x.submitNo)}
+                className={`pm-chip shrink-0 ${activeTab === x.submitNo ? 'pm-chip--active' : ''}`}
+              >
+                {c.submissionTab(x.submitNo)}
+              </button>
+            ))}
           </div>
-          {submissions.length > 1 && (
-            <div
-              ref={tabListRef}
-              className="relative -mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:thin] sm:order-1 sm:flex-1"
-              role="tablist"
-              aria-label={c.pickSubmission}
-            >
-              {submissions.map((x) => (
-                <button
-                  key={x.submitNo}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === x.submitNo}
-                  onClick={() => setTab(x.submitNo)}
-                  className={`pm-chip shrink-0 ${activeTab === x.submitNo ? 'pm-chip--active' : ''}`}
-                >
-                  {c.submissionTab(x.submitNo)}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
+        )}
         {shownSubmissions.map((sub) => (
           <SubmitBlock
             key={sub.submissionId}
             sub={sub}
+            searchField={searchField}
             info={rowsBySubmission.get(sub.submissionId)}
             itemPrices={submitList.data?.itemPrices ?? NO_PRICES}
             searchKey={searchKey}
@@ -649,6 +650,7 @@ function SummaryCard({
 /** Satu submit: judul (nomor, waktu, status, hasil) dan tabel barangnya. */
 function SubmitBlock({
   sub,
+  searchField,
   info,
   itemPrices,
   searchKey,
@@ -661,6 +663,8 @@ function SubmitBlock({
   onCancel,
 }: {
   sub: ReviewSubmission
+  /** Input pencarian produk, tampil di kanan baris judul. */
+  searchField: React.ReactNode
   info: PartnerSubmitRow | undefined
   itemPrices: PartnerSubmitList['itemPrices']
   searchKey: string
@@ -834,51 +838,54 @@ function SubmitBlock({
     ) : null
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1">
-        <h2 className="text-base font-bold">{c.submissionNo(sub.submitNo)}</h2>
-        {sub.reopened && (
+      <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h2 className="text-base font-bold">{c.submissionNo(sub.submitNo)}</h2>
+          {sub.reopened && (
+            <span className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
+              {c.hasReplacement}
+            </span>
+          )}
           <span className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
-            {c.hasReplacement}
+            {formatWibDateTime(sub.submittedAt, intlLocale)}
           </span>
-        )}
-        <span className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
-          {formatWibDateTime(sub.submittedAt, intlLocale)}
-        </span>
-        {info?.invoice ? (
-          <Link
-            to="/partner/tagihan/$invoiceId"
-            params={{ invoiceId: info.invoice.id }}
-            className="no-underline"
-            title={c.openInvoice}
-          >
+          {info?.invoice ? (
+            <Link
+              to="/partner/tagihan/$invoiceId"
+              params={{ invoiceId: info.invoice.id }}
+              className="no-underline"
+              title={c.openInvoice}
+            >
+              <SubmitStatusBadge
+                checked={sub.checked}
+                state={info.invoiceState}
+                invoiceNumber={info.invoice.number}
+                invoiceStatus={info.invoice.status}
+              />
+            </Link>
+          ) : (
             <SubmitStatusBadge
               checked={sub.checked}
-              state={info.invoiceState}
-              invoiceNumber={info.invoice.number}
-              invoiceStatus={info.invoice.status}
+              state={info?.invoiceState}
+              invoiceNumber={info?.invoice?.number}
             />
-          </Link>
-        ) : (
-          <SubmitStatusBadge
-            checked={sub.checked}
-            state={info?.invoiceState}
-            invoiceNumber={info?.invoice?.number}
-          />
-        )}
-        {info && (
-          <span className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
-            {sub.checked
-              ? c.pcsReceived(info.pcs.approved)
-              : c.pcsWaiting(info.pcs.pending)}
-            {info.pcs.rejected > 0 && c.pcsRejected(info.pcs.rejected)}
-            {info.pcs.cancelled > 0 && c.pcsCancelled(info.pcs.cancelled)}
-          </span>
-        )}
-        {headerAmount !== null && headerAmount > 0 && (
-          <span className="pm-num text-xs font-semibold">
-            {formatRupiah(headerAmount)}
-          </span>
-        )}
+          )}
+          {info && (
+            <span className="text-xs" style={{ color: 'var(--app-text-soft)' }}>
+              {sub.checked
+                ? c.pcsReceived(info.pcs.approved)
+                : c.pcsWaiting(info.pcs.pending)}
+              {info.pcs.rejected > 0 && c.pcsRejected(info.pcs.rejected)}
+              {info.pcs.cancelled > 0 && c.pcsCancelled(info.pcs.cancelled)}
+            </span>
+          )}
+          {headerAmount !== null && headerAmount > 0 && (
+            <span className="pm-num text-xs font-semibold">
+              {formatRupiah(headerAmount)}
+            </span>
+          )}
+        </div>
+        {searchField}
       </div>
       {cancelError && (
         <p className="px-1 text-xs" style={{ color: 'var(--app-danger)' }}>

@@ -125,7 +125,7 @@ export default function InvoiceLinesBySubmit({
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[620px] border-collapse text-[13px]">
           <thead
-            style={{ color: 'var(--pm-gold)', background: 'var(--pm-tint)' }}
+            style={{ color: 'var(--pm-gold-text)', background: 'var(--pm-tint)' }}
           >
             <tr>
               <th
@@ -344,7 +344,7 @@ function InvoiceLinesCards({
         >
           <h3
             className="px-4 py-2 text-[11px] font-bold uppercase tracking-wide"
-            style={{ color: 'var(--pm-gold)', background: 'var(--pm-tint)' }}
+            style={{ color: 'var(--pm-gold-text)', background: 'var(--pm-tint)' }}
           >
             {iv.submitHeading(sub.no)}
           </h3>

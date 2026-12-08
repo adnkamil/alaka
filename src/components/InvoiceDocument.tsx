@@ -93,7 +93,7 @@ export default function InvoiceDocument({ invoice: d }: { invoice: InvoiceDetail
       <table className="inv-table inv-table--grid">
         <thead>
           <tr>
-            <th className="inv-c-submit">{iv.linesSubmit}</th>
+            <th className="inv-c-submit">{iv.docColSubmit}</th>
             <th>{iv.linesItem}</th>
             <th className="inv-c-opt">{iv.linesVariation}</th>
             <th className="inv-c-size">{iv.linesSize}</th>

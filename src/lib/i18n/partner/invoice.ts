@@ -61,7 +61,9 @@ const en = {
     url: string
   }) =>
     `Hi ${p.brand}, here is invoice ${p.number} from ${p.partner} for ${p.amount}. Details and transfer info are available here: ${p.url}`,
-  sendWa: 'Send to jastiper via WhatsApp',
+  sendWa: 'Send via WhatsApp',
+  linesSummary: (submits: number, pcs: number) =>
+    `${submits} ${submits === 1 ? 'submission' : 'submissions'} · ${pcs} pcs`,
   print: 'Print invoice',
   rowJastiper: 'Jastiper',
   rowEvent: 'Event',
@@ -152,6 +154,7 @@ const en = {
   docDate: (date: string) => `Date: ${date}`,
   docIssuedTo: 'Issued to',
   docEvent: 'Event',
+  docColSubmit: 'Submission',
   docSubmits: (list: string) => `Submission ${list}`,
   docBundle: (name: string) => `Bundle · ${name}`,
   docTransferInfo: 'Payment transfer info',
@@ -232,7 +235,8 @@ const id: typeof en = {
   viewPacking: 'Daftar packing',
   waMessage: (p) =>
     `Halo ${p.brand}, berikut tagihan ${p.number} dari ${p.partner} sebesar ${p.amount}. Rincian dan info transfer bisa dilihat di sini: ${p.url}`,
-  sendWa: 'Kirim ke jastiper via WhatsApp',
+  sendWa: 'Kirim via WhatsApp',
+  linesSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs`,
   print: 'Cetak invoice',
   rowJastiper: 'Jastiper',
   rowEvent: 'Event',
@@ -315,6 +319,7 @@ const id: typeof en = {
   docDate: (date) => `Tanggal: ${date}`,
   docIssuedTo: 'Diterbitkan untuk',
   docEvent: 'Event',
+  docColSubmit: 'Submit',
   docSubmits: (list) => `Submit ${list}`,
   docBundle: (name) => `Paket · ${name}`,
   docTransferInfo: 'Info transfer pembayaran',

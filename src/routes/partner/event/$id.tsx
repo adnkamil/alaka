@@ -116,31 +116,28 @@ function submitPcs(row: PartnerSubmitRow): number {
   return row.checked ? row.pcs.approved : row.pcs.approved + row.pcs.pending
 }
 
-/** Inisial dari nama brand, mis. "Mici Shop" → "MS". */
-function initialsOf(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return '?'
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
-  return (words[0][0] + words[1][0]).toUpperCase()
-}
-
-type SubmitFilter = 'semua' | 'menunggu' | 'siap' | 'ditagih' | 'review'
+type SubmitFilter =
+  | 'menunggu'
+  | 'siap'
+  | 'ditagih'
+  | 'review'
+  | 'lunas'
 
 const SUBMIT_FILTERS: Array<SubmitFilter> = [
-  'semua',
   'menunggu',
   'siap',
   'ditagih',
   'review',
+  'lunas',
 ]
 
 /** Filter submit → filter status halaman Rekap Orderan. */
 const SUBMIT_FILTER_REKAP: Record<SubmitFilter, PartnerStatusFilter> = {
-  semua: 'semua',
   menunggu: 'pengajuan',
   siap: 'selesai',
   ditagih: 'selesai',
   review: 'selesai',
+  lunas: 'selesai',
 }
 
 /** Bisa dipilih untuk ditagih: siap, atau menunggu keputusan (ditagih apa adanya). */
@@ -198,11 +195,9 @@ function ReplacementTag({ row }: { row: PartnerSubmitRow }) {
   )
 }
 
-/** Submit milik filter ini? "Semua" memuat semuanya, termasuk yang tanpa tagihan. */
+/** Submit milik filter ini? */
 function matchesFilter(row: PartnerSubmitRow, filter: SubmitFilter) {
   switch (filter) {
-    case 'semua':
-      return true
     case 'menunggu':
       return row.invoiceState === 'menunggu_dicek'
     case 'siap':
@@ -213,9 +208,16 @@ function matchesFilter(row: PartnerSubmitRow, filter: SubmitFilter) {
         row.invoiceState === 'menunggu_keputusan'
       )
     case 'ditagih':
-      return row.invoiceState === 'sudah_ditagih'
+      // Yang sedang direview atau sudah lunas punya tab sendiri.
+      return (
+        row.invoiceState === 'sudah_ditagih' &&
+        row.invoice?.status !== 'menunggu_review' &&
+        row.invoice?.status !== 'lunas'
+      )
     case 'review':
       return row.invoice?.status === 'menunggu_review'
+    case 'lunas':
+      return row.invoice?.status === 'lunas'
   }
 }
 
@@ -268,11 +270,11 @@ function SubmitFilterChips({
   const t = usePartnerT()
   const d = t.eventDetail
   const labels: Record<SubmitFilter, string> = {
-    semua: d.filterAll,
     menunggu: d.filterWaiting,
     siap: d.filterReady,
     ditagih: d.filterBilled,
     review: d.filterReview,
+    lunas: d.filterPaid,
   }
   return (
     <UnderlineTabs
@@ -378,7 +380,7 @@ function PartnerEventDetailPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [participantSearch, setParticipantSearch] = useState('')
-  const [submitFilter, setSubmitFilter] = useState<SubmitFilter>(search.filter ?? 'semua')
+  const [submitFilter, setSubmitFilter] = useState<SubmitFilter>(search.filter ?? 'menunggu')
   const { data: queue = [] } = useQuery({
     queryKey: ['partner-slot-queue', id],
     queryFn: () => getPartnerSlotQueue({ data: { calendarEventId: id } }),
@@ -394,11 +396,11 @@ function PartnerEventDetailPage() {
   const submitRows = submitList?.rows ?? []
   const notSubmitted = submitList?.notSubmitted ?? []
   const submitCounts: Record<SubmitFilter, number> = {
-    semua: submitRows.length,
     menunggu: submitRows.filter((r) => matchesFilter(r, 'menunggu')).length,
     siap: submitRows.filter((r) => matchesFilter(r, 'siap')).length,
     ditagih: submitRows.filter((r) => matchesFilter(r, 'ditagih')).length,
     review: submitRows.filter((r) => matchesFilter(r, 'review')).length,
+    lunas: submitRows.filter((r) => matchesFilter(r, 'lunas')).length,
   }
   // Ringkasan pcs untuk kartu pendapatan, dihitung dari baris yang sama dengan
   // tab "Siap ditagih" dan "Menunggu" supaya angkanya selalu cocok.
@@ -797,12 +799,9 @@ function PartnerEventDetailPage() {
               waitingSubmitCount={submitCounts.menunggu}
             />
             <div className="app-card flex flex-col gap-3 p-5">
-              <p
-                className="text-[11px] font-bold uppercase tracking-wide"
-                style={{ color: 'var(--pm-gold)' }}
-              >
+              <h2 className="text-[14px] font-bold" style={{ color: 'var(--app-text)' }}>
                 {d.eventInfo}
-              </p>
+              </h2>
               <EventInfoList items={activityInfo} />
             </div>
             <div className="flex gap-2.5">
@@ -1036,12 +1035,6 @@ function PartnerEventDetailPage() {
                           className="flex min-w-0 flex-1 items-center gap-3 no-underline"
                           style={{ color: 'inherit' }}
                         >
-                          <span
-                            className="pm-display flex size-10 shrink-0 items-center justify-center rounded-full text-sm"
-                            style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                          >
-                            {initialsOf(row.brandName)}
-                          </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold">{row.brandName}</p>
                             <p className="truncate text-xs" style={{ color: 'var(--app-text-soft)' }}>
@@ -1078,12 +1071,6 @@ function PartnerEventDetailPage() {
                             className="flex min-w-0 flex-1 items-center gap-3 no-underline"
                             style={{ color: 'inherit' }}
                           >
-                            <span
-                              className="pm-display flex size-10 shrink-0 items-center justify-center rounded-full text-sm"
-                              style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                            >
-                              {initialsOf(row.brandName ?? '')}
-                            </span>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold">{name}</p>
                               <p className="truncate text-xs" style={{ color: 'var(--app-text-soft)' }}>
@@ -1157,28 +1144,7 @@ function PartnerEventDetailPage() {
         </header>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-          <aside className="flex flex-col gap-5 lg:order-last lg:sticky lg:top-6">
-            <div className="grid grid-cols-2 gap-3">
-              <Link
-                to="/partner/event/rekap/$id"
-                params={{ id }}
-                search={{ status: rekapStatus }}
-                className="app-btn-outline w-full no-underline"
-                style={{ minHeight: 44, fontSize: 14, padding: '0 12px' }}
-              >
-                {d.orderRecap}
-              </Link>
-              <Link
-                to="/partner/event/analisa/$id"
-                params={{ id }}
-                className="app-btn-outline inline-flex w-full items-center justify-center gap-1.5 no-underline"
-                style={{ minHeight: 44, fontSize: 14, padding: '0 12px' }}
-              >
-                <ChartColumn size={16} />
-                {d.eventAnalysis}
-              </Link>
-            </div>
-
+          <aside className="flex flex-col gap-4 lg:order-last lg:sticky lg:top-6">
             <PartnerRevenueCard
               slotEnabled={revenue?.slotEnabled ?? false}
               totalAmount={revenue?.totalAmount ?? 0}
@@ -1187,8 +1153,32 @@ function PartnerEventDetailPage() {
               waitingSubmitCount={submitCounts.menunggu}
             />
 
-            <section className="app-card flex flex-col gap-4 p-5">
-              <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--pm-gold)' }}>{d.eventInfo}</p>
+            {/* Laporan = navigasi ke halaman lain, jadi baris tautan (motif sama
+                dengan baris "Produk"), bukan tombol yang setara dengan aksi event. */}
+            <nav aria-label={d.reports} className="app-card flex flex-col px-2 py-2">
+              <Link
+                to="/partner/event/rekap/$id"
+                params={{ id }}
+                search={{ status: rekapStatus }}
+                className="pm-row-link pa-focus"
+              >
+                <Package size={18} aria-hidden style={{ color: 'var(--pm-gold)' }} />
+                <span className="flex-1">{d.orderRecap}</span>
+                <ChevronRight size={16} aria-hidden style={{ color: 'var(--app-text-mute)' }} />
+              </Link>
+              <Link
+                to="/partner/event/analisa/$id"
+                params={{ id }}
+                className="pm-row-link pa-focus"
+              >
+                <ChartColumn size={18} aria-hidden style={{ color: 'var(--pm-gold)' }} />
+                <span className="flex-1">{d.eventAnalysis}</span>
+                <ChevronRight size={16} aria-hidden style={{ color: 'var(--app-text-mute)' }} />
+              </Link>
+            </nav>
+
+            <section className="app-card flex flex-col gap-3 p-5">
+              <h2 className="text-[14px] font-bold" style={{ color: 'var(--app-text)' }}>{d.eventInfo}</h2>
               {event.bannerSrc && (
                 <img
                   src={event.bannerSrc}
@@ -1253,8 +1243,8 @@ function PartnerEventDetailPage() {
                 />
                 <div className="app-card overflow-x-auto">
                   <div
-                    className={`grid ${slotEnabled ? (selectMode ? PARTICIPANT_COLUMNS_SLOT_SELECT : PARTICIPANT_COLUMNS_SLOT) : PARTICIPANT_COLUMNS} items-center gap-4 px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide`}
-                    style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold)' }}
+                    className={`grid ${slotEnabled ? (selectMode ? PARTICIPANT_COLUMNS_SLOT_SELECT : PARTICIPANT_COLUMNS_SLOT) : PARTICIPANT_COLUMNS} items-center gap-4 px-5 py-3.5 text-[13px] font-semibold`}
+                    style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold-text)' }}
                   >
                     {selectMode && selectAllCheckbox('size-4')}
                     {slotEnabled ? (
@@ -1339,12 +1329,6 @@ function PartnerEventDetailPage() {
                             className="flex min-w-0 items-center gap-3.5 no-underline"
                             style={{ color: 'inherit' }}
                           >
-                            <span
-                              className="pm-display flex size-11 shrink-0 items-center justify-center rounded-full text-sm"
-                              style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                            >
-                              {initialsOf(row.brandName)}
-                            </span>
                             <div className="min-w-0">
                               <p className="truncate text-sm font-bold">{row.brandName}</p>
                               <ReplacementTag row={row} />
@@ -1379,12 +1363,6 @@ function PartnerEventDetailPage() {
                               className="flex min-w-0 items-center gap-3.5 no-underline"
                               style={{ color: 'inherit' }}
                             >
-                              <span
-                                className="pm-display flex size-11 shrink-0 items-center justify-center rounded-full text-sm"
-                                style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                              >
-                                {initialsOf(row.brandName ?? '')}
-                              </span>
                               <p className="truncate text-sm font-bold">{name}</p>
                             </Link>
                             <span className="text-[13px]" style={{ color: 'var(--app-text-soft)' }}>
