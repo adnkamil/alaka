@@ -148,6 +148,28 @@ export function parseWibLocal(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+/**
+ * Isian slot dari form (jam dinding WIB, kosong = tanpa slot) -> waktu buka
+ * dan tutup. Melempar Error berisi pesan untuk partner kalau tidak valid.
+ * Dipakai saat event dibuat dan saat slot disimpan, supaya aturannya sama.
+ */
+export function parseSlotWindowInput(input: {
+  opensAt: string
+  closesAt: string
+}): { opensAt: Date | null; closesAt: Date | null } {
+  const opensAt = input.opensAt === '' ? null : parseWibLocal(input.opensAt)
+  const closesAt = input.closesAt === '' ? null : parseWibLocal(input.closesAt)
+  if (input.opensAt !== '' && opensAt === null) {
+    throw new Error('Waktu buka slot tidak valid.')
+  }
+  if (input.closesAt !== '' && closesAt === null) {
+    throw new Error('Waktu tutup slot tidak valid.')
+  }
+  const problem = validateSlotWindow(opensAt, closesAt)
+  if (problem) throw new Error(problem)
+  return { opensAt, closesAt }
+}
+
 /** Instant -> "YYYY-MM-DDTHH:mm" jam dinding WIB, format `datetime-local`. */
 export function toWibLocal(date: Date): string {
   return new Date(date.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 16)

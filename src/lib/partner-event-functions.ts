@@ -13,6 +13,8 @@ import {
 } from './calendar-event-input'
 import { listCalendarEventParticipants } from './calendar-join-queries'
 import { pageParamsSchema } from './pagination'
+import { parseSlotWindowInput } from './event-slot'
+import { slotWindowInputSchema } from './partner-slot-functions'
 import { sortParamSchema } from './table-sort'
 import { requirePartner } from './partner-auth'
 import {
@@ -65,7 +67,11 @@ function checkedCatalogUrl(input: string): string | null {
 }
 
 const createSchema = partnerEventFieldsSchema
-  .extend({ banner: bannerUploadSchema.optional() })
+  .extend({
+    banner: bannerUploadSchema.optional(),
+    /** Slot pemesanan + minimal pembelian. Tidak diisi = tanpa slot. */
+    slot: slotWindowInputSchema.optional(),
+  })
   .refine((value) => isEndDateValid(value.eventDate, value.endDate), {
     message: END_DATE_ERROR,
     path: ['endDate'],
@@ -118,9 +124,15 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
   .validator(createSchema)
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    const { banner, catalogUrl, ...fields } = data
-    // Cek link DULU, sebelum banner disimpan, supaya tidak ada file yatim.
+    const { banner, catalogUrl, slot, ...fields } = data
+    // Cek link dan slot DULU, sebelum banner disimpan, supaya tidak ada file yatim.
     const catalog = checkedCatalogUrl(catalogUrl)
+    const slotWindow = slot
+      ? parseSlotWindowInput(slot)
+      : { opensAt: null, closesAt: null }
+    // Sama dengan kartu Slot: minimal hanya berarti kalau slotnya diisi.
+    const minPurchase =
+      slotWindow.opensAt !== null ? (slot?.minPurchase ?? null) : null
 
     // Id dibuat di sini supaya banner bisa disimpan DULU (key = id event), baru
     // barisnya ditulis — sama dengan `createCalendarEvent` milik admin.
@@ -141,6 +153,7 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
         endDate: normalizeEndDate(fields.eventDate, fields.endDate),
         bannerUpdatedAt,
         catalogUrl: catalog,
+        slot: { ...slotWindow, minPurchase },
       })
       await notifyNewCalendarEvent({
         calendarEventId: id,

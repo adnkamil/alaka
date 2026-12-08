@@ -73,14 +73,21 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         rel: 'manifest',
         href: '/manifest.webmanifest',
       },
+      // `?v=` memaksa browser (terutama Safari, yang cache favicon-nya sangat
+      // lengket) mengambil ulang ikon. Naikkan angkanya tiap kali ikon diganti.
+      {
+        rel: 'icon',
+        href: '/favicon.ico?v=2',
+        sizes: 'any',
+      },
       {
         rel: 'icon',
         type: 'image/png',
-        href: '/pwa-192x192.png',
+        href: '/pwa-192x192.png?v=2',
       },
       {
         rel: 'apple-touch-icon',
-        href: '/apple-touch-icon.png',
+        href: '/apple-touch-icon.png?v=2',
       },
     ],
   }),

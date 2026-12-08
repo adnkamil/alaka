@@ -6,6 +6,18 @@ import { notificationReads, notifications } from '../db/schema'
 import { getSessionUser } from './auth'
 import { brandIdOf } from './brand'
 import { requireAdminUser } from './admin'
+import { materializeSlotNotifications } from './slot-notification-queries'
+
+/**
+ * Notifikasi slot yang sudah waktunya dibuat dulu sebelum daftar/badge dibaca
+ * (lihat `materializeSlotNotifications`). Gagal di sini tidak boleh membuat
+ * lonceng ikut gagal.
+ */
+async function syncSlotNotifications(brandId: string) {
+  await materializeSlotNotifications(brandId).catch((err) =>
+    console.error('[notifikasi] slot gagal dibuat', err),
+  )
+}
 
 async function requireUser() {
   const user = await getSessionUser()
@@ -58,6 +70,7 @@ function asTarget(value: string): NotificationTarget {
 export const fetchNotifications = createServerFn({ method: 'GET' }).handler(
   async (): Promise<Array<NotificationItem>> => {
     const user = await requireUser()
+    await syncSlotNotifications(brandIdOf(user))
     const rows = await db
       .select({
         id: notifications.id,
@@ -101,6 +114,7 @@ export const fetchUnreadNotificationCount = createServerFn({
   method: 'GET',
 }).handler(async () => {
   const user = await requireUser()
+  await syncSlotNotifications(brandIdOf(user))
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(notifications)

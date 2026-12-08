@@ -1,11 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { and, eq, min } from 'drizzle-orm'
 import { z } from 'zod'
-import {
-  parseWibLocal,
-  validateSlotChange,
-  validateSlotWindow,
-} from './event-slot'
+import { parseSlotWindowInput, validateSlotChange } from './event-slot'
 import { validateMinPurchaseChange } from './min-purchase'
 import { requirePartner } from './partner-auth'
 import { partnerOwnsEvent } from './partner-event-queries'
@@ -19,31 +15,22 @@ import { partnerOwnsEvent } from './partner-event-queries'
 const idSchema = z.uuid()
 const dateTimeLocal = z.string().max(16)
 
+/** Isian slot dari form: waktu jam dinding WIB (kosong = tanpa slot) + minimal pembelian. */
+export const slotWindowInputSchema = z.object({
+  opensAt: dateTimeLocal,
+  closesAt: dateTimeLocal,
+  minPurchase: z.number().int().positive().max(999_999_999_999).nullable(),
+})
+
 /** Waktu buka dan tutup slot (jam dinding WIB, format datetime-local). Kosong keduanya = alur lama. */
 export const setPartnerSlotWindow = createServerFn({ method: 'POST' })
-  .validator(
-    z.object({
-      calendarEventId: idSchema,
-      opensAt: dateTimeLocal,
-      closesAt: dateTimeLocal,
-      minPurchase: z.number().int().positive().max(999_999_999_999).nullable(),
-    }),
-  )
+  .validator(slotWindowInputSchema.extend({ calendarEventId: idSchema }))
   .handler(async ({ data }) => {
     const partner = await requirePartner()
     if (!(await partnerOwnsEvent(partner.id, data.calendarEventId))) {
       throw new Error('Event tidak ditemukan')
     }
-    const opensAt = data.opensAt === '' ? null : parseWibLocal(data.opensAt)
-    const closesAt = data.closesAt === '' ? null : parseWibLocal(data.closesAt)
-    if (data.opensAt !== '' && opensAt === null) {
-      throw new Error('Waktu buka slot tidak valid.')
-    }
-    if (data.closesAt !== '' && closesAt === null) {
-      throw new Error('Waktu tutup slot tidak valid.')
-    }
-    const problem = validateSlotWindow(opensAt, closesAt)
-    if (problem) throw new Error(problem)
+    const { opensAt, closesAt } = parseSlotWindowInput(data)
 
     const { db } = await import('../db')
     const { calendarEvents, events } = await import('../db/schema')
@@ -53,6 +40,7 @@ export const setPartnerSlotWindow = createServerFn({ method: 'POST' })
           opensAt: calendarEvents.slotOpensAt,
           closesAt: calendarEvents.slotClosesAt,
           minPurchase: calendarEvents.minPurchaseAmount,
+          name: calendarEvents.name,
         })
         .from(calendarEvents)
         .where(eq(calendarEvents.id, data.calendarEventId))
@@ -95,6 +83,20 @@ export const setPartnerSlotWindow = createServerFn({ method: 'POST' })
           eq(calendarEvents.partnerId, partner.id),
         ),
       )
+    // Minimal hanya berlaku di event beralur slot, jadi perubahan tanpa slot
+    // tidak diberitahukan.
+    if (opensAt !== null && current) {
+      const { notifyMinPurchaseChanged } =
+        await import('./slot-notification-queries')
+      await notifyMinPurchaseChanged({
+        calendarEventId: data.calendarEventId,
+        eventName: current.name,
+        previous: storedMin === null ? null : Number(storedMin),
+        next: data.minPurchase,
+      }).catch((err) =>
+        console.error('[notifikasi] minimal pembelian gagal', err),
+      )
+    }
     return { opensAt, closesAt }
   })
 

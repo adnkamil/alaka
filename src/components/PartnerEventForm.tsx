@@ -7,6 +7,7 @@ import {
   FileText,
   MapPin,
   ShoppingBag,
+  Banknote,
   Upload,
 } from 'lucide-react'
 import {
@@ -18,6 +19,11 @@ import {
   isEndDateValid,
 } from '../lib/calendar-event-input'
 import { parseCatalogUrl } from '../lib/partner-catalog-rules'
+import {
+  parseSlotWindowInput,
+  parseWibLocal,
+  slotWindowWarnings,
+} from '../lib/event-slot'
 import { partnerProductPhotoUrl } from '../lib/partner-product-rules'
 import { PartnerProductPickerSheet } from './PartnerProductPicker'
 import { usePartnerI18n } from './PartnerI18n'
@@ -32,6 +38,13 @@ export type PartnerEventFormValue = CalendarEventFormValue & {
 }
 
 type Initial = Omit<PartnerEventFormValue, 'banner' | 'exhibitors'>
+
+/** Isian slot dari form Buat event: jam dinding WIB, kosong = tanpa slot. */
+export type PartnerEventSlotValue = {
+  opensAt: string
+  closesAt: string
+  minPurchase: number | null
+}
 
 interface PartnerEventFormProps {
   initialValue: Initial
@@ -48,9 +61,16 @@ interface PartnerEventFormProps {
    * Ubah event), bagian pilihan produk tidak tampil.
    */
   products?: ReadonlyArray<PartnerProductRow>
+  /**
+   * Tampilkan isian slot pemesanan + minimal pembelian (form Buat event).
+   * Ubah event mengatur slot lewat kartu Slot di halaman event.
+   */
+  withSlot?: boolean
   onSubmit: (
     value: PartnerEventFormValue,
     productIds: Array<string>,
+    /** Diisi hanya kalau `withSlot`. */
+    slot?: PartnerEventSlotValue,
   ) => Promise<void>
 }
 
@@ -93,6 +113,7 @@ export default function PartnerEventForm({
   breadcrumb,
   cancelEventId,
   products,
+  withSlot = false,
   onSubmit,
 }: PartnerEventFormProps) {
   const fileInput = useRef<HTMLInputElement>(null)
@@ -103,6 +124,10 @@ export default function PartnerEventForm({
   const [isOnline, setIsOnline] = useState(initialValue.isOnline)
   const [description, setDescription] = useState(initialValue.description)
   const [catalogUrl, setCatalogUrl] = useState(initialValue.catalogUrl)
+  const [slotOpensAt, setSlotOpensAt] = useState('')
+  const [slotClosesAt, setSlotClosesAt] = useState('')
+  // Hanya digit; kosong = tanpa minimal.
+  const [minPurchase, setMinPurchase] = useState('')
   const [bannerDataUrl, setBannerDataUrl] = useState<string | null>(null)
   // Banner tersimpan dihapus (dikirim sebagai `remove` saat simpan).
   const [removeBanner, setRemoveBanner] = useState(false)
@@ -141,6 +166,14 @@ export default function PartnerEventForm({
       setError(translateError(catalog.error))
       return
     }
+    if (withSlot) {
+      try {
+        parseSlotWindowInput({ opensAt: slotOpensAt, closesAt: slotClosesAt })
+      } catch (err) {
+        setError(errorMessage(err, t.event.saveFailed))
+        return
+      }
+    }
     setBusy(true)
     try {
       await onSubmit(
@@ -160,6 +193,13 @@ export default function PartnerEventForm({
               : undefined,
         },
         productIds,
+        withSlot
+          ? {
+              opensAt: slotOpensAt,
+              closesAt: slotClosesAt,
+              minPurchase: noSlot ? null : Number(minPurchase) || null,
+            }
+          : undefined,
       )
     } catch (err) {
       setError(errorMessage(err, t.event.saveFailed))
@@ -169,6 +209,15 @@ export default function PartnerEventForm({
   }
 
   const iconStyle = { color: 'var(--app-text-soft)' }
+  const s = t.eventDetail.slot
+  const noSlot = slotOpensAt === '' && slotClosesAt === ''
+  const slotWarnings = withSlot
+    ? slotWindowWarnings({
+        closesAt: slotClosesAt === '' ? null : parseWibLocal(slotClosesAt),
+        eventEndDate: endDate ?? eventDate,
+        closesAfterEventMessage: s.closesAfterEvent,
+      })
+    : []
   const previewSrc = bannerDataUrl ?? (removeBanner ? null : currentBannerSrc)
 
   function handleRemoveBanner() {
@@ -402,6 +451,85 @@ export default function PartnerEventForm({
               {t.event.catalogHint}
             </p>
           </div>
+
+          {withSlot && (
+            <div className="order-3 flex flex-col gap-3.5 lg:gap-4">
+              <div>
+                <h2 className="pm-display text-base">{s.title}</h2>
+                <p
+                  className="mt-1 text-[11px]"
+                  style={{ color: 'var(--app-text-soft)' }}
+                >
+                  {s.intro} {s.createHint}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:gap-4">
+                <Field label={s.opens}>
+                  <input
+                    type="datetime-local"
+                    value={slotOpensAt}
+                    onChange={(e) => setSlotOpensAt(e.target.value)}
+                    className="app-input"
+                  />
+                </Field>
+                <Field label={s.closes}>
+                  <input
+                    type="datetime-local"
+                    min={slotOpensAt || undefined}
+                    value={slotClosesAt}
+                    onChange={(e) => setSlotClosesAt(e.target.value)}
+                    className="app-input"
+                  />
+                </Field>
+              </div>
+              <div>
+                <Field label={s.minPurchase}>
+                  <div className="relative">
+                    <Banknote
+                      size={18}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                      style={iconStyle}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        minPurchase === ''
+                          ? ''
+                          : Number(minPurchase).toLocaleString('id-ID')
+                      }
+                      onChange={(e) =>
+                        setMinPurchase(
+                          e.target.value
+                            .replace(/\D/g, '')
+                            .replace(/^0+/, '')
+                            .slice(0, 12),
+                        )
+                      }
+                      placeholder={s.minPurchaseNone}
+                      disabled={noSlot}
+                      className="app-input pl-10 disabled:opacity-60"
+                    />
+                  </div>
+                </Field>
+                <p
+                  className="mt-1.5 text-[11px]"
+                  style={{ color: 'var(--app-text-soft)' }}
+                >
+                  {s.minPurchaseHint}
+                </p>
+              </div>
+              {slotWarnings.map((w) => (
+                <p
+                  key={w}
+                  className="text-xs"
+                  style={{ color: 'var(--app-warning)' }}
+                >
+                  {w}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="contents lg:col-start-2 lg:row-start-2 lg:flex lg:flex-col lg:gap-5">

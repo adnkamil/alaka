@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Megaphone,
   ReceiptText,
+  ShoppingBag,
 } from 'lucide-react'
 import { unreadNotificationsQuery } from '../../components/NotificationBell'
 import {
@@ -128,7 +129,11 @@ function NotifikasiPage() {
               ? CalendarDays
               : item.kind === 'tagihan'
                 ? ReceiptText
-                : Megaphone
+                : item.kind === 'slot_dibuka' ||
+                    item.kind === 'pengingat_minimal' ||
+                    item.kind === 'minimal_pembelian'
+                  ? ShoppingBag
+                  : Megaphone
           const unread = unreadIds.has(item.id)
           const clickable = hasAction(item)
           const content = (
