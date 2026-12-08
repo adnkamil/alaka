@@ -99,6 +99,16 @@ export const submitOrdersBatch = createServerFn({ method: 'POST' })
           .update(eventSubmissions)
           .set({ submittedTotal: String(total) })
           .where(eq(eventSubmissions.id, result.submissionId))
+        // Harga dan aturan paket saat ini dibekukan untuk submit ini, supaya
+        // partner melihat dan menagih harga yang sama dengan yang dilihat jastiper.
+        const { freezeSubmissionPricing } = await import(
+          './submission-pricing-queries'
+        )
+        await freezeSubmissionPricing(tx, {
+          submissionId: result.submissionId,
+          partnerId: config.partnerId,
+          startIfMissing: true,
+        })
       }
       return result
     })
@@ -161,7 +171,12 @@ export const getPartnerSubmissions = createServerFn({ method: 'GET' })
     const { loadSubmissionsForPartner } =
       await import('./submit-review-queries')
     return db.transaction((tx) =>
-      loadSubmissionsForPartner(tx, data.calendarEventId, data.brandId),
+      loadSubmissionsForPartner(
+        tx,
+        data.calendarEventId,
+        data.brandId,
+        partner.id,
+      ),
     )
   })
 

@@ -25,7 +25,6 @@ const en = {
     'Orders appear after the jastiper presses Submit while the slot is open.',
   searchProduct: 'Search product name',
   pickSubmission: 'Choose submission',
-  all: 'All',
   submissionTab: (no: number) => `Submission ${no}`,
   submitted: 'Submitted',
   approved: 'Approved',
@@ -47,11 +46,9 @@ const en = {
   summary: 'Summary',
   summaryCount: (submits: number) => `${submits} submissions · `,
   totalInvoice: 'Invoice total',
-  bundleNote: 'Bundles are counted from all of this jastiper’s pcs',
   notChecked: 'Not checked · ',
-  progress: 'Check progress',
-  progressValue: (checked: number, total: number) =>
-    `${checked}/${total} pcs checked`,
+  showDetail: 'Show pcs breakdown',
+  hideDetail: 'Hide pcs breakdown',
 
   // Blok submit
   submissionNo: (no: number) => `Submission #${no}`,
@@ -139,7 +136,6 @@ const id: typeof en = {
     'Pesanan muncul setelah jastiper menekan Submit saat slot dibuka.',
   searchProduct: 'Cari nama produk',
   pickSubmission: 'Pilih submit',
-  all: 'Semua',
   submissionTab: (no) => `Submit ${no}`,
   submitted: 'Pengajuan',
   approved: 'Disetujui',
@@ -159,10 +155,9 @@ const id: typeof en = {
   summary: 'Ringkasan',
   summaryCount: (submits) => `${submits} submit · `,
   totalInvoice: 'Total tagihan',
-  bundleNote: 'Paket dihitung dari semua pcs jastiper ini',
   notChecked: 'Belum dicek · ',
-  progress: 'Progres cek',
-  progressValue: (checked, total) => `${checked}/${total} pcs dicek`,
+  showDetail: 'Lihat rincian pcs',
+  hideDetail: 'Sembunyikan rincian pcs',
 
   submissionNo: (no) => `Submit ke-${no}`,
   hasReplacement: 'Ada barang pengganti',

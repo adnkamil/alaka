@@ -7,6 +7,7 @@ import { getPartnerEventPicklist } from '../../../lib/partner-picklist-functions
 import { useClientPager } from '../../../lib/use-client-pager'
 import { usePartnerT } from '../../../components/PartnerI18n'
 import PartnerTableToolbar from '../../../components/ui/PartnerTableToolbar'
+import Pagination from '../../../components/ui/Pagination'
 import SortHeader, { ariaSortOf } from '../../../components/ui/SortHeader'
 import { sortRows } from '../../../lib/table-sort'
 import { useTableSort } from '../../../lib/use-table-sort'
@@ -100,7 +101,6 @@ function PartnerEventRekapPage() {
             rekapPager.resetPage()
           }}
           placeholder={rc.searchProduct}
-          pager={rekapPager.pager}
         />
         {rekapRows.length === 0 && (
           <p className="py-6 text-center text-sm" style={{ color: 'var(--app-text-soft)' }}>
@@ -196,6 +196,7 @@ function PartnerEventRekapPage() {
             </tbody>
           </table>
         </div>
+        <Pagination {...rekapPager.pager} />
         </>
       )}
     </main>

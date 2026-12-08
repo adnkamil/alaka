@@ -4,6 +4,7 @@ import { getSessionUser } from './auth'
 import { brandIdOf } from './brand'
 import type { HoleStatus } from './submit-replacement'
 import { splitItemName } from './partner-item-label'
+import type { RowPricePart } from './submission-pricing'
 
 type LineStatus = 'disetujui' | 'disanggah' | 'pengajuan' | 'dibatalkan' | null
 
@@ -43,6 +44,18 @@ export type SubmitDetailLine = {
   replaces: { name: string } | null
   /** Id barang yang digantikan, untuk menyusun rantai pengganti. */
   replacesId: string | null
+  /**
+   * Harga barang ini di submit: bagian paket dan satuan beserta totalnya.
+   * Null = tidak ditagih (ditolak, dibatalkan) atau harganya tidak diketahui.
+   */
+  price: { total: number; parts: Array<RowPricePart> } | null
+}
+
+/** Total harga submit untuk jastiper. */
+export type SubmitDetailPricing = {
+  /** `tagihan` = angka di tagihan aktif, `perkiraan` = bisa berubah sampai ditagih. */
+  source: 'tagihan' | 'perkiraan'
+  amount: number
 }
 
 /**
@@ -60,9 +73,16 @@ export const getSubmitDetail = createServerFn({ method: 'GET' })
     const { and, eq } = await import('drizzle-orm')
     const { analyzeSubmits } = await import('./submit-replacement-groups')
     const { displayItemName, partnerItemName, variantDisplayLabel } = await import('./partner-item-label')
+    const { loadSubmitPrices } = await import('./submit-detail-pricing')
+    const { loadSlotConfig } = await import('./event-slot-queries')
+    const { rowPriceParts } = await import('./submission-pricing')
 
     const event = await db
-      .select({ id: events.id, brandId: events.brandId })
+      .select({
+        id: events.id,
+        brandId: events.brandId,
+        calendarEventId: events.calendarEventId,
+      })
       .from(events)
       .where(eq(events.id, data.eventId))
       .then((rows) => rows.at(0))
@@ -168,6 +188,22 @@ export const getSubmitDetail = createServerFn({ method: 'GET' })
       return id ? { name: nameById.get(id) ?? 'barang yang ditolak' } : null
     }
 
+    // Harga: angka tagihan kalau sudah ditagih. Kalau belum, pcs disetujui dan
+    // yang masih menunggu dicek dipaketkan dengan harga dan aturan yang
+    // dibekukan saat submit, jadi sama dengan yang dilihat saat menekan Submit.
+    const priced = await db.transaction(async (tx) => {
+      if (!event.calendarEventId) return null
+      const config = await loadSlotConfig(tx, event.calendarEventId)
+      if (!config?.partnerId) return null
+      const prices = await loadSubmitPrices(tx, [sub.id], config.partnerId)
+      return prices.get(sub.id) ?? null
+    })
+    const priceOf = (id: string, qty: number, status: LineStatus) => {
+      if (!priced || (status !== 'disetujui' && status !== 'pengajuan')) return null
+      const { parts, total } = rowPriceParts([id], qty, priced.prices, priced.unitPriceOf(id))
+      return total === null ? null : { total, parts }
+    }
+
     const customers = new Map<string, { customerName: string; lines: Array<SubmitDetailLine> }>()
     const add = (orderId: string, customerName: string, line: SubmitDetailLine) => {
       const cur = customers.get(orderId) ?? { customerName, lines: [] }
@@ -190,6 +226,7 @@ export const getSubmitDetail = createServerFn({ method: 'GET' })
         hole: holeOf(row.id),
         replaces: replacesOf(row),
         replacesId: row.replacesItemId ?? row.replacesComponentId,
+        price: priceOf(row.id, row.qty, row.status),
       })
     }
     for (const row of komponen) {
@@ -208,10 +245,14 @@ export const getSubmitDetail = createServerFn({ method: 'GET' })
         hole: holeOf(row.id),
         replaces: replacesOf(row),
         replacesId: row.replacesItemId ?? row.replacesComponentId,
+        price: priceOf(row.id, row.componentQty * row.bundleQty, row.status),
       })
     }
 
     return {
+      pricing: priced
+        ? ({ source: priced.source, amount: priced.amount } satisfies SubmitDetailPricing)
+        : null,
       submitNo: sub.submitNo,
       submittedAt: sub.submittedAt.toISOString(),
       /** Pengganti sudah dikirim dan menunggu dicek partner. */

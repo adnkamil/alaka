@@ -111,6 +111,34 @@ export function parseBundleLabel(
 }
 
 /**
+ * Gabungkan baris tagihan yang identik dalam satu submit (jenis, label, dan
+ * harga satuan sama): qty dan jumlahnya dijumlahkan. Mis. dua paket
+ * "100K / 2pcs" berisi barang yang sama jadi satu baris 2×. Urutan mengikuti
+ * kemunculan pertama.
+ */
+export function mergeIdenticalLines<
+  T extends {
+    submitNo: number
+    kind: 'satuan' | 'paket'
+    label: string
+    unitPrice: number
+    qty: number
+    amount: number
+  },
+>(lines: Array<T>): Array<T> {
+  const merged = new Map<string, T>()
+  for (const l of lines) {
+    const key = `${l.submitNo}|${l.kind}|${l.label}|${l.unitPrice}`
+    const prev = merged.get(key)
+    merged.set(
+      key,
+      prev ? { ...prev, qty: prev.qty + l.qty, amount: prev.amount + l.amount } : l,
+    )
+  }
+  return [...merged.values()]
+}
+
+/**
  * Daftar packing dari baris tagihan: paket dibongkar jadi isinya, item yang
  * sama dari semua submit digabung, urut nama. Tanpa harga.
  */

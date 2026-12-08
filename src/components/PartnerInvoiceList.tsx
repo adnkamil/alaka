@@ -131,7 +131,6 @@ export default function PartnerInvoiceList({
             resetPage()
           }}
           placeholder={searchLabel}
-          pager={pager}
           filter={
             hideStatusFilter ? undefined : (
               <FilterSelect

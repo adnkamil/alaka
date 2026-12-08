@@ -20,6 +20,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { EventBooth } from '../lib/event-booth'
+import type { FrozenPoolRule } from '../lib/submission-pricing'
 import {
   PRO_DURATION_DAYS,
   PRO_PLAN_CODE,
@@ -612,6 +613,12 @@ export const eventSubmissions = pgTable(
      * partner, atau submit dibuat sebelum kolom ini ada.
      */
     submittedTotal: decimal('submitted_total', { precision: 14, scale: 2 }),
+    /**
+     * Aturan paket partner saat submit ditekan (dibekukan). Pemaketan submit
+     * ini, dari cek sampai tagihan, memakai aturan ini, bukan aturan terbaru.
+     * Null = submit lama sebelum harga dibekukan: memakai aturan terbaru.
+     */
+    pricingRules: jsonb('pricing_rules').$type<Array<FrozenPoolRule>>(),
   },
   (table) => [
     uniqueIndex('event_submissions_event_no_unique').on(
@@ -621,6 +628,26 @@ export const eventSubmissions = pgTable(
     uniqueIndex('event_submissions_queue_seq_unique').on(table.queueSeq),
     check('event_submissions_no_pos', sql`${table.submitNo} > 0`),
   ],
+)
+
+/**
+ * Harga varian partner saat submit ditekan (dibekukan), satu baris per varian
+ * di submit itu. Pengganti yang dikirim belakangan menambah variannya di sini
+ * dengan harga saat pengganti dikirim; varian yang sudah ada tidak berubah.
+ * Produk dan ukuran ikut disimpan untuk mencocokkan aturan paket.
+ */
+export const submissionPrices = pgTable(
+  'submission_prices',
+  {
+    submissionId: uuid('submission_id')
+      .notNull()
+      .references(() => eventSubmissions.id, { onDelete: 'cascade' }),
+    partnerVariantId: uuid('partner_variant_id').notNull(),
+    partnerProductId: uuid('partner_product_id').notNull(),
+    size: varchar(),
+    price: decimal({ precision: 12, scale: 2 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.submissionId, table.partnerVariantId] })],
 )
 
 /**
@@ -1701,6 +1728,35 @@ export const invoiceLines = pgTable(
     amount: decimal({ precision: 14, scale: 2 }).notNull(),
   },
   (table) => [index('invoice_lines_invoice_idx').on(table.invoiceId)],
+)
+
+/**
+ * Harga per barang saat tagihan dibuat, untuk kolom harga di halaman cek
+ * partner. `invoice_lines` menggabungkan isi paket jadi satu label, jadi
+ * harganya tidak bisa dipasangkan balik ke barang; tabel ini menyimpannya per
+ * barang. Tagihan lama (sebelum tabel ini ada) tidak punya baris di sini.
+ */
+export const invoiceLineItems = pgTable(
+  'invoice_line_items',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    submissionId: uuid('submission_id').notNull(),
+    /** Id barang satuan (`items`) atau isi paket pesanan (`item_components`). */
+    itemId: uuid('item_id').notNull(),
+    /** 'satuan' | 'paket' */
+    kind: varchar().notNull(),
+    qty: integer().notNull(),
+    /** Satuan: harga per pcs. Paket: harga satu paket. */
+    unitPrice: decimal('unit_price', { precision: 14, scale: 2 }).notNull(),
+    /** Nama aturan paket, hanya untuk paket. */
+    ruleName: text('rule_name'),
+    /** Jumlah pcs per paket, hanya untuk paket. */
+    bundlePcs: integer('bundle_pcs'),
+  },
+  (table) => [index('invoice_line_items_invoice_idx').on(table.invoiceId)],
 )
 
 // ---------------------------------------------------------------------------

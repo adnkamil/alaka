@@ -239,9 +239,10 @@ function CheckOrdersPage() {
               )}
 
               <p className="mt-3 text-xs leading-relaxed" style={soft}>
-                Harga masih bisa berubah mengikuti stok yang didapat saat
-                partner mengecek. Paket juga bisa berbeda kalau partner
-                menggabungkan beberapa submit dalam satu tagihan.
+                Harga dan paket ini dibekukan saat kamu menekan Submit, dan
+                partner melihat angka yang sama. Totalnya hanya berubah kalau
+                ada barang yang tidak didapat partner, karena paketnya dihitung
+                ulang.
               </p>
             </section>
           )}

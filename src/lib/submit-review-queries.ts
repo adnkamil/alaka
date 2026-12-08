@@ -13,6 +13,9 @@ import type { OrderTx } from './order-status-queries'
 import { partnerItemName, variantLabel } from './partner-item-label'
 import { loadVariantInfo } from './partner-paket-queries'
 import { analyzeSubmits } from './submit-replacement-groups'
+import { loadSubmissionPricing } from './submission-pricing-queries'
+import type { PoolRule } from './partner-invoice-pooling'
+import type { SubmissionVariantPrice } from './submission-pricing'
 import type { HoleStatus } from './submit-replacement'
 import type { SubmitStatus } from './submit-status'
 
@@ -35,6 +38,14 @@ export type ReviewRow = {
   stock: number | null
   /** Barang ini pengganti untuk barang yang ditolak: nama barang yang digantikan. */
   replaces?: string | null
+  /**
+   * Harga untuk pemaketan: harga dibekukan saat submit (atau terbaru untuk
+   * submit lama), beserta produk dan ukuran untuk mencocokkan aturan paket.
+   * Null = barang tidak terhubung ke katalog, tidak ikut dihitung.
+   */
+  pricing: SubmissionVariantPrice | null
+  /** Waktu barang masuk, dasar urutan FIFO pemaketan. */
+  addedAt: Date
 }
 
 /**
@@ -77,6 +88,8 @@ export type ReviewSubmission = {
   checked: boolean
   satuan: Array<ReviewRow>
   paket: Array<ReviewBundle>
+  /** Aturan paket submit ini: dibekukan saat submit, atau terbaru untuk submit lama. */
+  pricingRules: Array<PoolRule>
 }
 
 export type ReviewBrand = {
@@ -93,7 +106,8 @@ export type ReviewBrand = {
 export async function loadSubmissionsForPartner(
   tx: OrderTx,
   calendarEventId: string,
-  brandId?: string,
+  brandId: string | undefined,
+  partnerId: string,
 ): Promise<Array<ReviewBrand>> {
   const eventRows = await tx
     .select({ id: events.id, brandId: events.brandId })
@@ -122,6 +136,7 @@ export async function loadSubmissionsForPartner(
       id: items.id,
       name: items.name,
       qty: items.qty,
+      addedAt: items.createdAt,
       status: items.submitStatus,
       submissionId: items.submissionId,
       partnerVariantId: items.partnerVariantId,
@@ -153,6 +168,7 @@ export async function loadSubmissionsForPartner(
       replacesItemId: itemComponents.replacesItemId,
       replacesComponentId: itemComponents.replacesComponentId,
       ruleName: items.ruleName,
+      addedAt: itemComponents.addedAt,
     })
     .from(itemComponents)
     .innerJoin(items, eq(items.id, itemComponents.itemId))
@@ -169,6 +185,11 @@ export async function loadSubmissionsForPartner(
     ...compRows.map((c) => c.partnerVariantId),
   ].filter((id): id is string => !!id)
   const infoMap = await loadVariantInfo(tx, variantIds)
+  const pricing = await loadSubmissionPricing(tx, subIds, partnerId)
+  const priceOf = (submissionId: string, variantId: string | null) =>
+    variantId
+      ? (pricing.get(submissionId)?.variants.get(variantId) ?? null)
+      : null
 
   const brandByEvent = new Map(eventRows.map((e) => [e.id, e.brandId]))
   const result = new Map<string, ReviewBrand>()
@@ -187,6 +208,7 @@ export async function loadSubmissionsForPartner(
       replacementPairs: [],
       satuan: [],
       paket: [],
+      pricingRules: pricing.get(s.id)?.rules ?? [],
     })
   }
 
@@ -199,6 +221,7 @@ export async function loadSubmissionsForPartner(
     const sub = r.submissionId ? subById.get(r.submissionId) : undefined
     if (!sub) continue
     const info = r.partnerVariantId ? infoMap.get(r.partnerVariantId) : undefined
+    const price = priceOf(sub.submissionId, r.partnerVariantId)
     sub.satuan.push({
       kind: 'satuan',
       id: r.id,
@@ -206,12 +229,14 @@ export async function loadSubmissionsForPartner(
       productName: info?.productName ?? r.name,
       size: info?.size ?? null,
       variation: info?.variation ?? null,
-      unitPrice: info?.price ?? 0,
+      unitPrice: price?.price ?? info?.price ?? 0,
       qty: r.qty,
       status: r.status,
       bundleId: null,
       partnerVariantId: r.partnerVariantId,
       stock: info?.stock ?? null,
+      pricing: price,
+      addedAt: r.addedAt,
     })
   }
 
@@ -228,6 +253,7 @@ export async function loadSubmissionsForPartner(
       sub.paket.push(bundle)
     }
     const info = c.partnerVariantId ? infoMap.get(c.partnerVariantId) : undefined
+    const price = priceOf(sub.submissionId, c.partnerVariantId)
     bundle.rows.push({
       kind: 'komponen',
       id: c.id,
@@ -235,12 +261,14 @@ export async function loadSubmissionsForPartner(
       productName: info?.productName ?? c.productName,
       size: info?.size ?? c.size,
       variation: info?.variation ?? c.variation,
-      unitPrice: info?.price ?? 0,
+      unitPrice: price?.price ?? info?.price ?? 0,
       qty: c.qty,
       status: c.status,
       bundleId: c.bundleId,
       partnerVariantId: c.partnerVariantId,
       stock: info?.stock ?? null,
+      pricing: price,
+      addedAt: c.addedAt,
     })
   }
 

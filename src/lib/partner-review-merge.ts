@@ -1,4 +1,5 @@
 import type { ReviewRow } from './submit-review-queries'
+import type { RowPricePart } from './submission-pricing'
 
 export type MergedReviewStatus =
   | 'disetujui'
@@ -27,26 +28,20 @@ export type MergedReviewRow = {
   /** Total pcs yang disetujui. */
   approved: number
   status: MergedReviewStatus
-  /** Satuan = harga per pcs, paket = harga satu paket. Null = belum ada harga. */
-  priceType: 'satuan' | 'paket' | null
-  price: number | null
-  /** Jumlah pcs per paket, hanya untuk priceType paket. */
-  bundlePcs: number | null
   /**
-   * Total harga baris ini: pcs × harga satuan, atau untuk paket pcs × harga
-   * paket ÷ pcs per paket (harga paket dibagi rata per pcs, dibulatkan ke
-   * rupiah). Null = belum ada harga.
+   * Rincian harga pcs disetujui: bagian paket (per aturan) lalu sisa satuan.
+   * Kosong = belum ada harga atau tidak ada pcs disetujui.
+   */
+  priceParts: Array<RowPricePart>
+  /**
+   * Total harga baris ini: satuan = pcs × harga, paket = pcs × harga paket ÷
+   * pcs per paket (harga paket dibagi rata per pcs, dibulatkan ke rupiah).
+   * Null = belum ada harga.
    */
   total: number | null
-  /** Nama aturan paket, hanya untuk priceType paket. */
-  ruleName: string | null
   /** Stok varian saat ini (live). Null = barang tidak terhubung ke katalog. */
   stock: number | null
-  /**
-   * Baris asli yang disetujui untuk produk ini, untuk tombol batalkan. Hanya
-   * diisi di baris pertama produk yang punya pcs disetujui; baris lain kosong,
-   * supaya satu produk punya satu tombol.
-   */
+  /** Baris asli yang disetujui untuk varian ini, untuk tombol batalkan. */
   cancelTargets: Array<{ kind: 'satuan' | 'komponen'; id: string }>
 }
 
@@ -62,16 +57,20 @@ function statusOf(
 
 /**
  * Gabungkan baris satuan dan komponen paket yang produk, ukuran, dan variasinya
- * sama. Hanya untuk submit yang sudah selesai dicek, jadi tidak ada baris
- * `pengajuan`. Urutan kemunculan pertama dipertahankan.
+ * sama jadi satu baris per varian, sama seperti saat masih dicek. Hanya untuk
+ * submit yang sudah selesai dicek, jadi tidak ada baris `pengajuan`. Urutan
+ * kemunculan pertama dipertahankan.
  *
- * Kalau `paketByItem` diberikan (submit belum ditagih), pcs yang masuk paket
- * dipisah jadi baris bertipe paket dengan harga paketnya, dan sisanya satuan
- * dengan harga per pcs. Tanpa itu, kolom harga dikosongkan.
+ * Kalau `paketByItem` diberikan, pcs yang masuk paket jadi bagian harga paket
+ * dan sisanya bagian satuan, keduanya di baris yang sama. Tanpa itu, harga
+ * dikosongkan.
+ * `unitPriceByItem` mengganti harga satuan katalog per barang, untuk submit
+ * yang sudah ditagih (harga snapshot tagihan).
  */
 export function mergeReviewedRows(
   rows: Array<ReviewRow>,
   paketByItem?: Record<string, Array<PaketUse>>,
+  unitPriceByItem?: Record<string, number>,
 ): Array<MergedReviewRow> {
   const groups = new Map<
     string,
@@ -81,6 +80,7 @@ export function mergeReviewedRows(
       approved: number
       rejected: number
       unitPrice: number | null
+      snapshotPrice: boolean
       paket: Map<string, PaketUse>
       approvedRows: Array<{ kind: 'satuan' | 'komponen'; id: string }>
     }
@@ -95,6 +95,7 @@ export function mergeReviewedRows(
         approved: 0,
         rejected: 0,
         unitPrice: null,
+        snapshotPrice: false,
         paket: new Map(),
         approvedRows: [],
       }
@@ -104,6 +105,12 @@ export function mergeReviewedRows(
     if (r.status === 'disetujui') {
       g.approved += r.qty
       g.approvedRows.push({ kind: r.kind, id: r.id })
+      // Harga snapshot menang atas harga katalog dari barang mana pun di grup.
+      const snap = unitPriceByItem?.[r.id]
+      if (snap !== undefined && !g.snapshotPrice) {
+        g.unitPrice = snap
+        g.snapshotPrice = true
+      }
       g.unitPrice ??= r.unitPrice
       for (const use of paketByItem?.[r.id] ?? []) {
         const k = `${use.ruleName}\u0000${use.bundlePrice}`
@@ -116,59 +123,57 @@ export function mergeReviewedRows(
 
   const result: Array<MergedReviewRow> = []
   for (const [key, g] of groups) {
-    const base = {
+    const paket = [...g.paket.values()]
+    const paketQty = paket.reduce((n, u) => n + u.qty, 0)
+    const satuanQty = g.approved - paketQty
+    const priceParts: Array<RowPricePart> = paketByItem
+      ? [
+          ...paket.map(
+            (u): RowPricePart => ({
+              kind: 'paket',
+              qty: u.qty,
+              bundlePrice: u.bundlePrice,
+              bundlePcs: u.bundlePcs,
+              ruleName: u.ruleName,
+            }),
+          ),
+          ...(satuanQty > 0 && g.unitPrice !== null
+            ? [
+                {
+                  kind: 'satuan' as const,
+                  qty: satuanQty,
+                  unitPrice: g.unitPrice,
+                },
+              ]
+            : []),
+        ]
+      : []
+    const total =
+      priceParts.length === 0
+        ? null
+        : priceParts.reduce(
+            (n, p) =>
+              n +
+              (p.kind === 'satuan'
+                ? p.qty * p.unitPrice
+                : p.bundlePcs > 0
+                  ? Math.round((p.qty * p.bundlePrice) / p.bundlePcs)
+                  : 0),
+            0,
+          )
+    result.push({
+      key,
       productName: g.first.productName,
       size: g.first.size,
       variation: g.first.variation,
-    }
-    const paketQty = [...g.paket.values()].reduce((n, u) => n + u.qty, 0)
-    let targetsGiven = false
-    const takeTargets = (approvedHere: number) => {
-      if (targetsGiven || approvedHere <= 0) return []
-      targetsGiven = true
-      return g.approvedRows
-    }
-    const requested = g.requested - paketQty
-    const approved = g.approved - paketQty
-    // Seluruh pcs masuk paket: tidak ada lagi baris satuan.
-    if (requested > 0 || paketQty === 0) {
-      result.push({
-        ...base,
-        key: `${key}\u0000satuan`,
-        requested,
-        approved,
-        status: statusOf(requested, approved, g.rejected),
-        priceType: paketByItem && approved > 0 ? 'satuan' : null,
-        price: paketByItem && approved > 0 ? g.unitPrice : null,
-        bundlePcs: null,
-        total:
-          paketByItem && approved > 0 && g.unitPrice !== null
-            ? approved * g.unitPrice
-            : null,
-        ruleName: null,
-        stock: g.first.stock,
-        cancelTargets: takeTargets(approved),
-      })
-    }
-    for (const [k, use] of g.paket) {
-      result.push({
-        ...base,
-        key: `${key}\u0000paket\u0000${k}`,
-        requested: use.qty,
-        approved: use.qty,
-        status: 'disetujui',
-        priceType: 'paket',
-        price: use.bundlePrice,
-        bundlePcs: use.bundlePcs,
-        total:
-          use.bundlePcs > 0
-            ? Math.round((use.qty * use.bundlePrice) / use.bundlePcs)
-            : null,
-        ruleName: use.ruleName,
-        stock: g.first.stock,
-        cancelTargets: takeTargets(use.qty),
-      })
-    }
+      requested: g.requested,
+      approved: g.approved,
+      status: statusOf(g.requested, g.approved, g.rejected),
+      priceParts,
+      total,
+      stock: g.first.stock,
+      cancelTargets: g.approvedRows,
+    })
   }
   return result
 }

@@ -98,12 +98,12 @@ export default function ConfirmModal({
           <div className="flex-1 pr-4">
             <h3 className="text-base font-bold leading-tight">{title}</h3>
             {content && (
-              <p
+              <div
                 className="mt-1.5 text-xs leading-relaxed"
                 style={{ color: 'var(--app-text-soft)' }}
               >
                 {content}
-              </p>
+              </div>
             )}
           </div>
         </div>

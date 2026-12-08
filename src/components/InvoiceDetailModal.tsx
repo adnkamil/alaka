@@ -151,7 +151,7 @@ export default function InvoiceDetailModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="relative z-10 flex max-h-[90vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border shadow-2xl"
         style={{
           background: 'var(--app-card)',
           borderColor: 'var(--app-border)',
@@ -204,16 +204,20 @@ export default function InvoiceDetailModal({
               )}
             </div>
 
-            <div className="overflow-y-auto">
-              <InvoiceLinesBySubmit lines={d.lines} />
+            <div className="overflow-y-auto p-5">
+              <div
+                className="overflow-hidden rounded-xl border"
+                style={{ borderColor: 'var(--app-border)' }}
+              >
+                <InvoiceLinesBySubmit
+                  lines={d.lines}
+                  total={{ pcs: d.totalPcs, amount: d.totalAmount }}
+                />
+              </div>
             </div>
 
-            <div className="flex flex-col gap-3 border-t p-5" style={{ borderColor: 'var(--app-border)' }}>
-              <div className="flex items-center justify-between">
-                <span className="text-sm" style={{ color: 'var(--app-text-soft)' }}>{d.totalPcs} pcs</span>
-                <span className="pm-num text-lg font-bold">{formatRupiah(d.totalAmount)}</span>
-              </div>
-
+            {/* empty:hidden: invoice lunas/batal tanpa bukti tidak punya aksi. */}
+            <div className="flex flex-col gap-3 border-t p-5 empty:hidden" style={{ borderColor: 'var(--app-border)' }}>
               {d.status === 'ditagih' && (
                 <BankInfo
                   bank={d.partnerBank}

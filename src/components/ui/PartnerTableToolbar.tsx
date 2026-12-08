@@ -1,34 +1,41 @@
 import { Search } from 'lucide-react'
-import Pagination from './Pagination'
 import { usePartnerT } from '../PartnerI18n'
-
-type PagerProps = React.ComponentProps<typeof Pagination>
 
 interface PartnerTableToolbarProps {
   search: string
   onSearchChange: (value: string) => void
   placeholder?: string
   label?: string
-  pager: PagerProps
   /** Filter tambahan (mis. dropdown status) di samping kolom cari. */
   filter?: React.ReactNode
+  /**
+   * Aksi untuk baris yang dipilih, di kanan. Selama ada, toolbar menempel di
+   * atas layar desktop supaya aksinya tetap terlihat saat tabel di-scroll.
+   */
+  actions?: React.ReactNode
 }
 
 /**
- * Baris di atas tabel partner: kolom cari di kiri, paginasi di kanan.
- * Dipakai semua tabel partner supaya tampilannya seragam.
+ * Baris di atas tabel partner: kolom cari di kiri, aksi baris terpilih di
+ * kanan. Paginasi ada di bawah tabel. Dipakai semua tabel partner supaya
+ * tampilannya seragam.
  */
 export default function PartnerTableToolbar({
   search,
   onSearchChange,
   placeholder,
   label,
-  pager,
   filter,
+  actions,
 }: PartnerTableToolbarProps) {
   const t = usePartnerT()
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 ${
+        actions ? 'lg:sticky lg:top-[72px] lg:z-10 lg:-my-2 lg:py-2' : ''
+      }`}
+      style={actions ? { background: 'var(--app-bg)' } : undefined}
+    >
       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
         <div className="relative w-full max-w-[336px] sm:w-[336px]">
           <Search
@@ -48,7 +55,11 @@ export default function PartnerTableToolbar({
         </div>
         {filter}
       </div>
-      <Pagination {...pager} className="justify-end" />
+      {actions && (
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {actions}
+        </div>
+      )}
     </div>
   )
 }

@@ -132,7 +132,6 @@ function PartnerCatalogPage() {
           search={search}
           onSearchChange={changeSearch}
           placeholder={c.searchShort}
-          pager={pager}
         />
 
         <UnderlineTabs
@@ -334,7 +333,6 @@ function CatalogDesktop({
             search={search}
             onSearchChange={onSearch}
             placeholder={c.searchLong}
-            pager={pager}
           />
           <div className="app-card overflow-x-auto">
             <div

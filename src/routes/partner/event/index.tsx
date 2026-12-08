@@ -210,8 +210,8 @@ function PartnerEventListPage() {
           search={search}
           onSearchChange={onSearchChange}
           placeholder={t.event.searchName}
-          pager={pager}
         />
+        <Pagination {...pager} className="justify-center" />
 
         <div className="pm-footer">
           <Link
@@ -332,7 +332,6 @@ function EventsDesktop({
             search={search}
             onSearchChange={onSearchChange}
             placeholder={t.event.searchName}
-            pager={pager}
           />
           <p className="py-6 text-center text-sm" style={{ color: 'var(--app-text-soft)' }}>
             {t.event.noSearchMatch}
@@ -351,7 +350,6 @@ function EventsDesktop({
             search={search}
             onSearchChange={onSearchChange}
             placeholder={t.event.searchName}
-            pager={pager}
           />
           <div className="app-card overflow-x-auto">
             <div

@@ -77,7 +77,6 @@ function PartnerPaketPage() {
       setPage(1)
     },
   }
-  const toolbarPager = pager
   function onSearchChange(value: string) {
     setSearch(value)
     setPage(1)
@@ -163,7 +162,6 @@ function PartnerPaketPage() {
               search={search}
               onSearchChange={onSearchChange}
               placeholder={b.searchRule}
-              pager={toolbarPager}
             />
           </div>
 

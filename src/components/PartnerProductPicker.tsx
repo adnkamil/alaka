@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Package, Search } from 'lucide-react'
 import {
   deselectMany,
@@ -297,12 +298,15 @@ export function ProductChecklist({
  */
 export function PartnerProductPickerSheet({
   title,
+  breadcrumb,
   products,
   initialIds,
   onClose,
   onSave,
 }: {
   title: string
+  /** Penunjuk halaman induk di desktop (mis. "Buat event"); klik = tutup. */
+  breadcrumb: string
   products: ReadonlyArray<PartnerProductRow>
   initialIds: Array<string>
   onClose: () => void
@@ -315,52 +319,174 @@ export function PartnerProductPickerSheet({
   const count = options.reduce((n, p) => (selected.has(p.id) ? n + 1 : n), 0)
   const t = usePartnerT()
 
+  const save = () =>
+    onSave(options.filter((p) => selected.has(p.id)).map((p) => p.id))
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    window.scrollTo({ top: 0 })
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
-    <div
-      className="fixed inset-y-0 left-1/2 z-50 flex w-full max-w-[480px] -translate-x-1/2 flex-col"
-      style={{ background: 'var(--app-bg)' }}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <header className="flex items-center gap-3 px-5 pb-2 pt-4">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t.common.back}
-          className="-ml-1 flex size-8 items-center justify-center"
-          style={{ color: 'var(--app-text)' }}
-        >
-          <ArrowLeft size={22} />
-        </button>
-        <h1 className="pm-display text-[22px] leading-tight">{title}</h1>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-5 pb-[120px] pt-1">
-        <ProductChecklist
-          options={options}
-          selected={selected}
-          onChange={setSelected}
-        />
-      </div>
-
+    <>
       <div
-        className="absolute bottom-0 left-0 right-0 border-t px-5 py-3"
-        style={{
-          borderColor: 'var(--app-border)',
-          background: 'var(--app-bg)',
-        }}
+        className="fixed inset-y-0 left-1/2 z-50 flex w-full max-w-[480px] -translate-x-1/2 flex-col lg:hidden"
+        style={{ background: 'var(--app-bg)' }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
       >
-        <button
-          type="button"
-          onClick={() =>
-            onSave(options.filter((p) => selected.has(p.id)).map((p) => p.id))
-          }
-          className="app-btn-primary w-full"
+        <header className="flex items-center gap-3 px-5 pb-2 pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.common.back}
+            className="-ml-1 flex size-8 items-center justify-center"
+            style={{ color: 'var(--app-text)' }}
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <h1 className="pm-display text-[22px] leading-tight">{title}</h1>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-5 pb-[120px] pt-1">
+          <ProductChecklist
+            options={options}
+            selected={selected}
+            onChange={setSelected}
+          />
+        </div>
+
+        <div
+          className="absolute bottom-0 left-0 right-0 border-t px-5 py-3"
+          style={{
+            borderColor: 'var(--app-border)',
+            background: 'var(--app-bg)',
+          }}
         >
-          {t.event.saveSelection(count)}
-        </button>
+          <button
+            type="button"
+            onClick={save}
+            className="app-btn-primary w-full"
+          >
+            {t.event.saveSelection(count)}
+          </button>
+        </div>
       </div>
-    </div>
+
+      {/* Desktop: tampil di area konten (sidebar & topbar tetap terlihat),
+          tata letak sama dengan halaman Kelola produk. Form di-sembunyikan
+          oleh pemanggil selama picker terbuka. */}
+      <div
+        className="hidden flex-col gap-5 lg:flex"
+        role="dialog"
+        aria-label={title}
+      >
+        <div className="flex flex-col gap-5">
+          <header>
+            <h1 className="pm-display text-[26px] leading-tight">{title}</h1>
+            <p
+              className="mt-1 text-[13px]"
+              style={{ color: 'var(--app-text-soft)' }}
+            >
+              <Link
+                to="/partner/event"
+                className="no-underline"
+                style={{ color: 'inherit' }}
+              >
+                {t.event.title}
+              </Link>{' '}
+              /{' '}
+              <button
+                type="button"
+                onClick={onClose}
+                className="cursor-pointer border-0 bg-transparent p-0 text-[13px]"
+                style={{ color: 'inherit' }}
+              >
+                {breadcrumb}
+              </button>{' '}
+              / {t.event.productsCrumb}
+            </p>
+          </header>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_320px] items-start gap-6">
+            <section className="pm-lg-card p-5">
+              <ProductChecklist
+                variant="desktop"
+                options={options}
+                selected={selected}
+                onChange={setSelected}
+              />
+            </section>
+
+            <aside className="pm-lg-card sticky top-[96px] flex flex-col gap-4 p-5">
+              <div>
+                <p
+                  className="text-[11px] font-bold uppercase tracking-wide"
+                  style={{ color: 'var(--pm-gold)' }}
+                >
+                  {t.event.productsSelectedLabel}
+                </p>
+                <p className="pm-display mt-1 text-[30px] leading-none">
+                  {count}
+                  <span
+                    className="ml-1.5 text-base font-medium"
+                    style={{ color: 'var(--app-text-soft)' }}
+                  >
+                    {t.event.ofTotal(options.length)}
+                  </span>
+                </p>
+                <div
+                  className="mt-3 h-2 overflow-hidden rounded-full"
+                  style={{ background: 'var(--pm-muted)' }}
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={options.length}
+                  aria-valuenow={count}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${options.length === 0 ? 0 : (count / options.length) * 100}%`,
+                      background: 'var(--app-accent)',
+                    }}
+                  />
+                </div>
+              </div>
+              <p
+                className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"
+                style={{
+                  background: 'var(--app-accent-soft)',
+                  color: 'var(--app-text-soft)',
+                }}
+              >
+                {t.event.productsHint}
+              </p>
+              <div className="flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  disabled={options.length === 0}
+                  onClick={save}
+                  className="app-btn-primary w-full disabled:opacity-50"
+                >
+                  {t.event.saveSelection(count)}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="app-btn-outline w-full"
+                >
+                  {t.common.cancel}
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </>
   )
 }
