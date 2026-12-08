@@ -1,28 +1,36 @@
 import { useState } from 'react'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { Inbox, Mail, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react'
-import PartnerFormModal from '../../components/PartnerFormModal'
-import PartnerLogo from '../../components/PartnerLogo'
-import ConfirmModal from '../../components/ui/ConfirmModal'
-import Toast from '../../components/ui/Toast'
-import { getErrorMessage } from '../../lib/error-message'
-import { formatDate, formatPhoneNumber } from '../../lib/format'
-import { partnerInitials } from '../../lib/partner-logo-rules'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import {
+  Mail,
+  Pencil,
+  Plus,
+  Power,
+  Search,
+  Trash2,
+  Wallet,
+} from 'lucide-react'
+import PartnerFormModal from '../../../components/PartnerFormModal'
+import PartnerLogo from '../../../components/PartnerLogo'
+import ConfirmModal from '../../../components/ui/ConfirmModal'
+import Toast from '../../../components/ui/Toast'
+import { getErrorMessage } from '../../../lib/error-message'
+import { formatDate, formatPhoneNumber } from '../../../lib/format'
+import { partnerInitials } from '../../../lib/partner-logo-rules'
 import {
   createAdminPartner,
   deleteAdminPartner,
   resendAdminPartnerInvitation,
   setAdminPartnerDisabled,
   updateAdminPartner,
-} from '../../lib/partner-functions'
-import { adminPartnersQuery } from '../../lib/queries'
-import type { PartnerRow } from '../../lib/partner-queries'
-import type { PartnerStatus } from '../../lib/partner-rules'
-import type { PartnerFormValue } from '../../components/PartnerFormModal'
-import UnderlineTabs from '../../components/ui/UnderlineTabs'
+} from '../../../lib/partner-functions'
+import { adminPartnersQuery } from '../../../lib/queries'
+import type { PartnerRow } from '../../../lib/partner-queries'
+import type { PartnerStatus } from '../../../lib/partner-rules'
+import type { PartnerFormValue } from '../../../components/PartnerFormModal'
+import UnderlineTabs from '../../../components/ui/UnderlineTabs'
 
-export const Route = createFileRoute('/admin/partner')({
+export const Route = createFileRoute('/admin/partner/')({
   // `q` = kata kunci pencarian; dipakai bersama oleh topbar desktop & halaman.
   validateSearch: (search: Record<string, unknown>): { q?: string } => ({
     q: typeof search.q === 'string' && search.q !== '' ? search.q : undefined,
@@ -120,96 +128,36 @@ function AdminPartnerPage() {
 
   return (
     <>
-      <main className="px-4 pb-6 pt-6 lg:hidden">
-        <div className="mb-1 flex items-center justify-between gap-3">
-          <h1 className="pm-display text-[22px] leading-tight">
-            Kelola Partner
-          </h1>
-          <button
-            type="button"
-            onClick={() => setFormOpen(true)}
-            className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--app-on-solid)] shadow-sm"
-            style={{ background: 'var(--app-accent)' }}
-          >
-            <Plus size={14} />
-            Tambah partner
-          </button>
-        </div>
-        <p className="mb-4 text-xs" style={{ color: 'var(--app-text-soft)' }}>
-          Daftarkan brand partner. Mereka menerima email undangan untuk membuat
-          kata sandi, lalu masuk lewat halaman login biasa.
-        </p>
-
-        <div
-          className="mb-3 flex items-center gap-2 rounded-xl border px-3"
-          style={{
-            borderColor: 'var(--app-border)',
-            background: 'var(--app-card)',
-          }}
-        >
-          <Search size={16} style={{ color: 'var(--app-text-mute)' }} />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama atau email"
-            className="app-input min-w-0 flex-1 border-0 pl-0"
-          />
-        </div>
-
-        <UnderlineTabs
-          className="mb-4"
-          ariaLabel="Status partner"
-          items={TABS.map((t) => ({ ...t, count: counts[t.key] }))}
-          value={tab}
-          onChange={setTab}
-        />
-
-        {visible.length === 0 ? (
-          <div className="app-card flex flex-col items-center gap-2 p-8 text-center">
-            <Inbox size={28} style={{ color: 'var(--app-text-mute)' }} />
-            <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-              {partners.length === 0
-                ? 'Belum ada partner. Tambahkan yang pertama.'
-                : 'Belum ada partner yang cocok.'}
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {visible.map((partner) => (
-              <PartnerCard
-                key={partner.id}
-                partner={partner}
-                onEdit={() => setEditing(partner)}
-                onNotice={setNotice}
-                onChanged={refresh}
-              />
-            ))}
-          </div>
-        )}
-      </main>
-      <main className="pm-wide hidden flex-col gap-5 lg:flex">
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="pm-display text-[26px] leading-tight">
+      <main className="pm-wide flex flex-col gap-4 px-4 pb-6 pt-6">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="pm-display text-[22px] leading-tight lg:text-[26px]">
               Kelola Partner
             </h1>
-            <p
-              className="mt-1 text-[13px]"
-              style={{ color: 'var(--app-text-soft)' }}
-            >
-              {counts.all} partner · {counts.aktif} aktif · {counts.diundang}{' '}
-              diundang
+            <p className="mt-1 text-xs" style={{ color: 'var(--app-text-soft)' }}>
+              Daftarkan brand partner. Mereka menerima email undangan untuk
+              membuat kata sandi, lalu masuk lewat halaman login biasa.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setFormOpen(true)}
-            className="app-btn-primary gap-2"
-            style={{ minHeight: 44, fontSize: 14 }}
-          >
-            <Plus size={16} />
-            Tambah partner
-          </button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <Link
+              to="/admin/partner/saldo"
+              className="app-btn-outline gap-2 whitespace-nowrap"
+              style={{ minHeight: 42, fontSize: 13 }}
+            >
+              <Wallet size={15} />
+              Saldo kredit
+            </Link>
+            <button
+              type="button"
+              onClick={() => setFormOpen(true)}
+              className="app-btn-primary gap-2 whitespace-nowrap"
+              style={{ minHeight: 42, fontSize: 13 }}
+            >
+              <Plus size={15} />
+              Tambah partner
+            </button>
+          </div>
         </header>
 
         <UnderlineTabs
@@ -219,57 +167,96 @@ function AdminPartnerPage() {
           onChange={setTab}
         />
 
-        <div className="flex items-center justify-between gap-4">
-          <div className="relative w-full max-w-[336px]">
-            <Search
-              size={17}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
-              style={{ color: 'var(--app-text-soft)' }}
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama atau email"
-              aria-label="Cari nama atau email"
-              className="app-input pl-10"
-              style={{ height: 42, borderRadius: 12 }}
-            />
-          </div>
+        <div className="relative w-full sm:w-[336px]">
+          <Search
+            size={17}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--app-text-soft)' }}
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama atau email"
+            aria-label="Cari nama atau email"
+            className="app-input pl-10"
+            style={{ height: 42, borderRadius: 12 }}
+          />
         </div>
 
         {visible.length === 0 ? (
-          <div className="app-card flex flex-col items-center gap-2 p-10 text-center">
-            <Inbox size={28} style={{ color: 'var(--app-text-mute)' }} />
-            <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-              {partners.length === 0
-                ? 'Belum ada partner. Tambahkan yang pertama.'
-                : 'Belum ada partner yang cocok.'}
-            </p>
-          </div>
+          <p
+            className="app-card px-4 py-6 text-center text-sm"
+            style={{ color: 'var(--app-text-soft)' }}
+          >
+            {partners.length === 0
+              ? 'Belum ada partner. Tambahkan yang pertama.'
+              : 'Tidak ada partner yang cocok.'}
+          </p>
         ) : (
-          <div className="app-card overflow-hidden">
-            <div
-              className={`grid ${COLUMNS} items-center gap-4 px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide`}
-              style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold)' }}
-            >
-              <span>Partner</span>
-              <span>No. WhatsApp</span>
-              <span>Produk</span>
-              <span>Event</span>
-              <span>Status</span>
-              <span>Aksi</span>
+          <>
+            <div className="flex flex-col gap-3 lg:hidden">
+              {visible.map((partner) => (
+                <PartnerCard
+                  key={partner.id}
+                  partner={partner}
+                  onEdit={() => setEditing(partner)}
+                  onNotice={setNotice}
+                  onChanged={refresh}
+                />
+              ))}
             </div>
-            {visible.map((partner) => (
-              <PartnerTableRow
-                key={partner.id}
-                partner={partner}
-                onEdit={() => setEditing(partner)}
-                onNotice={setNotice}
-                onChanged={refresh}
-              />
-            ))}
-          </div>
+
+            <div className="app-card hidden overflow-x-auto p-0 lg:block">
+              <table className="w-full min-w-[1100px] table-fixed text-[13px]">
+                <colgroup>
+                  <col />
+                  <col />
+                  <col className="w-[160px]" />
+                  <col className="w-[90px]" />
+                  <col className="w-[90px]" />
+                  <col className="w-[120px]" />
+                  <col className="w-[110px]" />
+                  <col className="w-[170px]" />
+                </colgroup>
+                <thead style={{ background: 'var(--pm-tint)' }}>
+                  <tr>
+                    {(
+                      [
+                        ['Partner', 'left'],
+                        ['Email', 'left'],
+                        ['No. WhatsApp', 'left'],
+                        ['Produk', 'right'],
+                        ['Event', 'right'],
+                        ['Didaftarkan', 'left'],
+                        ['Status', 'left'],
+                        ['Aksi', 'right'],
+                      ] as const
+                    ).map(([label, align]) => (
+                      <th
+                        key={label}
+                        className={`px-4 py-3 text-[11px] font-bold uppercase tracking-wide ${align === 'right' ? 'text-right' : 'text-left'}`}
+                        style={{ color: 'var(--pm-gold)' }}
+                      >
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((partner) => (
+                    <PartnerTableRow
+                      key={partner.id}
+                      partner={partner}
+                      onEdit={() => setEditing(partner)}
+                      onNotice={setNotice}
+                      onChanged={refresh}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </main>
 
@@ -492,9 +479,7 @@ function PartnerCard({
   )
 }
 
-const COLUMNS = 'grid-cols-[minmax(0,1fr)_150px_70px_70px_110px_200px]'
-
-/** Satu baris tabel partner di desktop (Figma "D8 Admin - Kelola Partner"). */
+/** Satu baris tabel partner di desktop. */
 function PartnerTableRow({
   partner,
   onEdit,
@@ -511,97 +496,108 @@ function PartnerTableRow({
   const style = STATUS_STYLE[partner.status]
 
   return (
-    <div
-      className={`grid ${COLUMNS} items-center gap-4 border-t px-5 py-3`}
-      style={{ borderColor: 'var(--app-border)' }}
-    >
-      <div className="flex min-w-0 items-center gap-3.5">
-        <PartnerLogo
-          name={partner.name}
-          logoUrl={partner.logoUrl}
-          size={42}
-          shape="circle"
-          initials={partnerInitials(partner.name)}
-          className="pm-display text-sm"
-        />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold">{partner.name}</p>
-          <p
-            className="truncate text-[11px]"
-            style={{ color: 'var(--app-text-soft)' }}
-          >
-            {partner.email}
+    <tr className="border-t align-middle" style={{ borderColor: 'var(--app-border)' }}>
+      <td className="px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <PartnerLogo
+            name={partner.name}
+            logoUrl={partner.logoUrl}
+            size={36}
+            shape="circle"
+            initials={partnerInitials(partner.name)}
+            className="pm-display text-xs"
+          />
+          <p className="truncate font-semibold" title={partner.name}>
+            {partner.name}
           </p>
         </div>
-      </div>
-      <span className="pm-num text-[13px] font-medium">
-        {partner.waNumber ? formatPhoneNumber(partner.waNumber) : '-'}
-      </span>
-      <span className="text-sm font-bold">{partner.productCount}</span>
-      <span className="text-sm font-bold">{partner.eventCount}</span>
-      <div>
+      </td>
+      <td className="px-4 py-3" style={{ color: 'var(--app-text-soft)' }}>
+        <p className="truncate" title={partner.email}>
+          {partner.email}
+        </p>
+      </td>
+      <td className="pm-num whitespace-nowrap px-4 py-3">
+        {partner.waNumber ? (
+          formatPhoneNumber(partner.waNumber)
+        ) : (
+          <span style={{ color: 'var(--app-text-mute)' }}>—</span>
+        )}
+      </td>
+      <td className="pm-num px-4 py-3 text-right font-bold">{partner.productCount}</td>
+      <td className="pm-num px-4 py-3 text-right font-bold">{partner.eventCount}</td>
+      <td className="whitespace-nowrap px-4 py-3" style={{ color: 'var(--app-text-soft)' }}>
+        {formatDate(partner.createdAt)}
+      </td>
+      <td className="px-4 py-3">
         <span
-          className="app-badge"
+          className="app-badge whitespace-nowrap"
           style={{ background: style.bg, color: style.fg }}
         >
           {STATUS_LABEL[partner.status]}
         </span>
-      </div>
-      <div className="flex items-center gap-4 text-[13px] font-semibold">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onEdit}
-          className="disabled:opacity-50"
-          style={{ color: 'var(--app-accent)' }}
-        >
-          Ubah
-        </button>
-        {partner.status === 'diundang' && (
-          <button
-            type="button"
+      </td>
+      <td className="px-4 py-3">
+        <div className="flex items-center justify-end gap-1">
+          <IconAction label="Ubah" disabled={busy} onClick={onEdit}>
+            <Pencil size={15} />
+          </IconAction>
+          {partner.status === 'diundang' && (
+            <IconAction
+              label={busy ? 'Mengirim…' : 'Kirim ulang undangan'}
+              disabled={busy}
+              onClick={() => void resend()}
+            >
+              <Mail size={15} />
+            </IconAction>
+          )}
+          <IconAction
+            label={disabled ? 'Aktifkan' : 'Nonaktifkan'}
             disabled={busy}
-            onClick={() => void resend()}
-            className="disabled:opacity-50"
-            style={{ color: 'var(--app-accent)' }}
+            onClick={() => (disabled ? void toggleDisabled() : setConfirm('disable'))}
           >
-            {busy ? 'Mengirim...' : 'Kirim ulang'}
-          </button>
-        )}
-        <details className="relative">
-          <summary
-            className="cursor-pointer list-none select-none"
-            style={{ color: 'var(--app-text-soft)' }}
+            <Power size={15} />
+          </IconAction>
+          <IconAction
+            label="Hapus"
+            disabled={busy}
+            danger
+            onClick={() => setConfirm('delete')}
           >
-            Lainnya
-          </summary>
-          <div
-            className="app-card absolute right-0 top-full z-20 mt-1 flex w-40 flex-col p-1.5"
-            style={{ boxShadow: '0 12px 32px rgba(43,33,24,0.12)' }}
-          >
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                disabled ? void toggleDisabled() : setConfirm('disable')
-              }
-              className="rounded-lg px-3 py-2 text-left hover:bg-[var(--pm-tint)] disabled:opacity-50"
-            >
-              {disabled ? 'Aktifkan' : 'Nonaktifkan'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setConfirm('delete')}
-              className="rounded-lg px-3 py-2 text-left hover:bg-[var(--pm-tint)] disabled:opacity-50"
-              style={{ color: 'var(--app-danger)' }}
-            >
-              Hapus
-            </button>
-          </div>
-        </details>
-      </div>
-      <PartnerConfirmModals partner={partner} actions={actions} />
-    </div>
+            <Trash2 size={15} />
+          </IconAction>
+        </div>
+        <PartnerConfirmModals partner={partner} actions={actions} />
+      </td>
+    </tr>
+  )
+}
+
+/** Tombol ikon di kolom aksi; labelnya jadi tooltip & nama aksesibel. */
+function IconAction({
+  label,
+  disabled,
+  danger = false,
+  onClick,
+  children,
+}: {
+  label: string
+  disabled: boolean
+  danger?: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-9 items-center justify-center rounded-lg hover:bg-[var(--pm-tint)] disabled:opacity-50"
+      style={{ color: danger ? 'var(--app-danger)' : 'var(--app-text-soft)' }}
+    >
+      {children}
+    </button>
   )
 }

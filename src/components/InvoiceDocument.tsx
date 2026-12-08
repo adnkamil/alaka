@@ -3,6 +3,7 @@ import type { InvoiceDetail } from '../lib/invoice-functions'
 import { formatInvoiceNumber, parseBundleLabel } from '../lib/invoice-rules'
 import { formatRupiah } from '../lib/partner-product-rules'
 import { splitItemName } from '../lib/partner-item-label'
+import { buildInvoiceRows } from './InvoiceLinesBySubmit'
 import { toLocalPhoneNumber } from '../lib/format'
 import { useOptionalPartnerI18n } from './PartnerI18n'
 
@@ -19,23 +20,6 @@ function pcsOf(line: Line): number {
   const parsed = parseBundleLabel(line.label)
   const perBundle = parsed ? parsed.items.reduce((n, i) => n + i.qty, 0) : 1
   return perBundle * line.qty
-}
-
-function ItemName({ name, qty }: { name: string; qty?: number }) {
-  const { product, size, variation } = splitItemName(name)
-  const iv = useOptionalPartnerI18n().t.invoice
-  const detail = [variation && iv.docVariant(variation), size && iv.docSize(size)]
-    .filter(Boolean)
-    .join('   ')
-  return (
-    <>
-      <span className="inv-strong">
-        {qty ? `${qty}× ` : ''}
-        {product}
-      </span>
-      {detail && <span className="inv-sub">{detail}</span>}
-    </>
-  )
 }
 
 /**
@@ -55,10 +39,10 @@ export default function InvoiceDocument({ invoice: d }: { invoice: InvoiceDetail
       }
     : null
   const submitNos = [...new Set(d.lines.map((l) => l.submitNo))].sort((a, b) => a - b)
-  const multiSubmit = submitNos.length > 1
   const bank = d.partnerBank
   const paid = d.status === 'lunas' || d.status === 'dibatalkan'
   const issuedAt = formatWibDateTime(d.sentAt, intlLocale)
+  const rows = buildInvoiceRows(d.lines)
 
   return (
     <article className="inv-sheet" aria-label={`Invoice ${formatInvoiceNumber(d.number)}`}>
@@ -106,48 +90,40 @@ export default function InvoiceDocument({ invoice: d }: { invoice: InvoiceDetail
         </div>
       </section>
 
-      <table className="inv-table">
+      <table className="inv-table inv-table--grid">
         <thead>
           <tr>
-            <th className="inv-c-no">{iv.docNo}</th>
-            <th>{iv.docDescription}</th>
-            <th className="inv-c-qty">{iv.docQty}</th>
-            <th className="inv-c-money">{iv.docPrice}</th>
-            <th className="inv-c-money">{iv.docAmount}</th>
+            <th className="inv-c-submit">{iv.linesSubmit}</th>
+            <th>{iv.linesItem}</th>
+            <th className="inv-c-opt">{iv.linesVariation}</th>
+            <th className="inv-c-size">{iv.linesSize}</th>
+            <th className="inv-c-qty">{iv.linesQty}</th>
+            <th className="inv-c-money">{iv.linesAmount}</th>
           </tr>
         </thead>
         <tbody>
-          {d.lines.map((l, i) => {
-            const bundle = l.kind === 'paket' ? parseBundleLabel(l.label) : null
+          {rows.map((r) => {
+            const { product, size, variation } = splitItemName(r.name)
             return (
-              <tr key={l.id}>
-                <td className="inv-c-no inv-muted">{i + 1}</td>
-                <td>
-                  {l.kind === 'paket' ? (
-                    <>
-                      <span className="inv-strong">
-                        {iv.docBundle(bundle ? bundle.ruleName : l.label)}
-                      </span>
-                      {bundle && (
-                        <ul className="inv-bundle">
-                          {bundle.items.map((item, k) => (
-                            <li key={k}>
-                              <ItemName name={item.name} qty={item.qty * l.qty} />
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
-                  ) : (
-                    <ItemName name={l.label} />
-                  )}
-                  {multiSubmit && <span className="inv-sub">{iv.docSubmitNo(l.submitNo)}</span>}
-                </td>
-                <td className="inv-c-qty inv-strong">
-                  {l.kind === 'paket' ? iv.docBundles(l.qty) : l.qty}
-                </td>
-                <td className="inv-c-money">{formatRupiah(l.unitPrice)}</td>
-                <td className="inv-c-money inv-strong">{formatRupiah(l.amount)}</td>
+              <tr key={r.key}>
+                {r.submitSpan !== undefined && (
+                  <td rowSpan={r.submitSpan} className="inv-c-submit inv-bold">
+                    #{r.submitNo}
+                  </td>
+                )}
+                <td>{product}</td>
+                <td className="inv-c-opt">{variation ?? '–'}</td>
+                <td className="inv-c-size">{size ?? '–'}</td>
+                <td className="inv-c-qty inv-bold">{r.qty}</td>
+                {r.amount && (
+                  <td rowSpan={r.amount.rowSpan} className="inv-c-money">
+                    <span className="inv-strong">{formatRupiah(r.amount.amount)}</span>
+                    {r.amount.bundleName && (
+                      <span className="inv-sub">{iv.docBundle(r.amount.bundleName)}</span>
+                    )}
+                    {r.amount.hint && <span className="inv-sub">{r.amount.hint}</span>}
+                  </td>
+                )}
               </tr>
             )
           })}

@@ -5,15 +5,17 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrowUpDown, Inbox, Search, Trash2 } from 'lucide-react'
+import { Search, Trash2 } from 'lucide-react'
 import ConfirmModal from '../../components/ui/ConfirmModal'
+import FilterSelect from '../../components/ui/FilterSelect'
 import Toast from '../../components/ui/Toast'
+import UnderlineTabs from '../../components/ui/UnderlineTabs'
 import { deleteBrandAdmin, fetchAdminUsers } from '../../lib/admin-functions'
 import { getErrorMessage } from '../../lib/error-message'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
+import { formatRupiah } from '../../lib/partner-product-rules'
 import type { AdminUserRow } from '../../lib/admin-queries'
 import type { PlanKey } from '../../lib/subscription'
-import UnderlineTabs from '../../components/ui/UnderlineTabs'
 
 const adminUsersQuery = queryOptions({
   queryKey: ['admin-users'],
@@ -25,42 +27,27 @@ export const Route = createFileRoute('/admin/customers')({
   component: AdminCustomersPage,
 })
 
-function formatIDR(value: string | number) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(Number(value))
-}
-
 /** Badge status langganan — labelnya sengaja sama dengan `PLAN_INFO` di lib. */
 const PLAN_BADGE: Record<PlanKey, { label: string; bg: string; fg: string }> = {
-  pro: {
-    label: 'PRO',
-    bg: 'var(--app-success-soft)',
-    fg: 'var(--app-success)',
-  },
-  trial: {
-    label: 'Trial',
-    bg: 'var(--app-accent-soft)',
-    fg: 'var(--app-accent)',
-  },
+  pro: { label: 'PRO', bg: 'var(--app-success-soft)', fg: 'var(--app-success)' },
+  trial: { label: 'Trial', bg: 'var(--app-accent-soft)', fg: 'var(--app-accent)' },
   free: { label: 'FREE', bg: 'var(--app-border)', fg: 'var(--app-text-mute)' },
 }
 
-type Tab = 'all' | 'pro' | 'trial' | 'pending' | 'free'
-type SortBy = 'activity' | 'newest' | 'revenue'
+type Tab = 'all' | PlanKey
+const TABS: Array<{ key: Tab; label: string }> = [
+  { key: 'all', label: 'Semua' },
+  { key: 'pro', label: 'PRO' },
+  { key: 'trial', label: 'Trial' },
+  { key: 'free', label: 'FREE' },
+]
 
-const SORT_LABEL: Record<SortBy, string> = {
-  activity: 'Aktivitas terbaru',
-  newest: 'Terbaru',
-  revenue: 'Revenue tertinggi',
-}
-const SORT_NEXT: Record<SortBy, SortBy> = {
-  activity: 'newest',
-  newest: 'revenue',
-  revenue: 'activity',
-}
+type SortBy = 'activity' | 'newest' | 'revenue'
+const SORT_OPTIONS: Array<{ value: SortBy; label: string }> = [
+  { value: 'activity', label: 'Aktivitas terbaru' },
+  { value: 'newest', label: 'Terdaftar terbaru' },
+  { value: 'revenue', label: 'Revenue tertinggi' },
+]
 
 function timeOf(value: Date | string | null) {
   return value ? new Date(value).getTime() : 0
@@ -76,16 +63,6 @@ function compareByActivity(a: AdminUserRow, b: AdminUserRow) {
   )
 }
 
-const TABS: Array<{ key: Tab; label: string }> = [
-  { key: 'all', label: 'Semua' },
-  { key: 'pro', label: 'PRO' },
-  { key: 'trial', label: 'Trial' },
-  // "Pending" itu status pengajuan, jadi bisa nempel di plan apa pun (termasuk
-  // PRO yang lagi memperpanjang) — makanya jadi tab sendiri, bukan plan.
-  { key: 'pending', label: 'Pending' },
-  { key: 'free', label: 'FREE' },
-]
-
 function AdminCustomersPage() {
   const { data: users } = useSuspenseQuery(adminUsersQuery)
   const [tab, setTab] = useState<Tab>('all')
@@ -97,19 +74,18 @@ function AdminCustomersPage() {
     all: users.length,
     pro: users.filter((user) => user.plan === 'pro').length,
     trial: users.filter((user) => user.plan === 'trial').length,
-    pending: users.filter((user) => user.hasPending).length,
     free: users.filter((user) => user.plan === 'free').length,
   }
 
   const keyword = search.trim().toLowerCase()
   const visible = users
     .filter((user) => {
-      if (tab === 'pending' && !user.hasPending) return false
-      if (tab !== 'pending' && tab !== 'all' && user.plan !== tab) return false
+      if (tab !== 'all' && user.plan !== tab) return false
       if (!keyword) return true
       return (
         user.name.toLowerCase().includes(keyword) ||
-        user.email.toLowerCase().includes(keyword)
+        user.email.toLowerCase().includes(keyword) ||
+        (user.brandName?.toLowerCase().includes(keyword) ?? false)
       )
     })
     .sort((a, b) => {
@@ -119,157 +95,104 @@ function AdminCustomersPage() {
     })
 
   return (
-    <>
-      <main className="px-4 pb-6 pt-6 lg:hidden">
-        <h1 className="pm-display text-[22px] leading-tight mb-1">Customer</h1>
-        <p className="mb-4 text-xs" style={{ color: 'var(--app-text-soft)' }}>
-          Semua akun yang terdaftar: status langganan, aktivitas pesanan, dan
-          total revenue dari pengajuan PRO yang sudah disetujui.
+    <main className="pm-wide flex flex-col gap-4 px-4 pb-6 pt-6">
+      <header>
+        <h1 className="pm-display text-[22px] leading-tight lg:text-[26px]">Customer</h1>
+        <p className="mt-1 text-xs" style={{ color: 'var(--app-text-soft)' }}>
+          Semua brand jastiper yang terdaftar: paket, aktivitas pesanan, dan revenue PRO.
         </p>
+      </header>
 
-        <div
-          className="mb-3 flex items-center gap-2 rounded-xl border px-3"
-          style={{
-            borderColor: 'var(--app-border)',
-            background: 'var(--app-card)',
-          }}
-        >
-          <Search size={16} style={{ color: 'var(--app-text-mute)' }} />
+      <UnderlineTabs
+        ariaLabel="Paket customer"
+        items={TABS.map((t) => ({ ...t, count: counts[t.key] }))}
+        value={tab}
+        onChange={setTab}
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-[336px]">
+          <Search
+            size={17}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--app-text-soft)' }}
+          />
           <input
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama atau email"
-            className="app-input min-w-0 flex-1 border-0 pl-0"
+            placeholder="Cari brand, nama, atau email"
+            aria-label="Cari brand, nama, atau email"
+            className="app-input pl-10"
+            style={{ height: 42, borderRadius: 12 }}
           />
         </div>
+        <FilterSelect label="Urutkan" value={sortBy} options={SORT_OPTIONS} onChange={setSortBy} />
+      </div>
 
-        <UnderlineTabs
-          className="mb-3"
-          ariaLabel="Jenis customer"
-          items={TABS.map((t) => ({ ...t, count: counts[t.key] }))}
-          value={tab}
-          onChange={setTab}
-        />
-
-        <div className="mb-4 flex items-center justify-between gap-2 text-xs">
-          <span style={{ color: 'var(--app-text-mute)' }}>
-            {visible.length} dari {users.length} customer
-          </span>
-          <button
-            type="button"
-            onClick={() => setSortBy(SORT_NEXT[sortBy])}
-            className="flex items-center gap-1 font-semibold"
-            style={{ color: 'var(--app-accent)' }}
-          >
-            <ArrowUpDown size={13} />
-            {SORT_LABEL[sortBy]}
-          </button>
-        </div>
-
-        {visible.length === 0 ? (
-          <div className="app-card flex flex-col items-center gap-2 p-8 text-center">
-            <Inbox size={28} style={{ color: 'var(--app-text-mute)' }} />
-            <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-              Belum ada customer yang cocok.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
+      {visible.length === 0 ? (
+        <p className="app-card px-4 py-6 text-center text-sm" style={{ color: 'var(--app-text-soft)' }}>
+          {users.length === 0 ? 'Belum ada customer.' : 'Tidak ada customer yang cocok.'}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3 lg:hidden">
             {visible.map((user) => (
               <CustomerCard key={user.id} user={user} onNotice={setNotice} />
             ))}
           </div>
-        )}
-      </main>
-      <main className="pm-wide hidden flex-col gap-5 lg:flex">
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="pm-display text-[26px] leading-tight">Customer</h1>
-            <p
-              className="mt-1 text-[13px]"
-              style={{ color: 'var(--app-text-soft)' }}
-            >
-              {visible.length} dari {users.length} customer · status langganan,
-              aktivitas pesanan, dan revenue PRO.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSortBy(SORT_NEXT[sortBy])}
-            className="app-btn-outline gap-2"
-            style={{ minHeight: 44, fontSize: 14 }}
-          >
-            <ArrowUpDown size={15} />
-            {SORT_LABEL[sortBy]}
-          </button>
-        </header>
 
-        <UnderlineTabs
-          ariaLabel="Jenis customer"
-          items={TABS.map((t) => ({ ...t, count: counts[t.key] }))}
-          value={tab}
-          onChange={setTab}
-        />
-
-        <div className="flex items-center justify-between gap-4">
-          <div className="relative w-full max-w-[336px]">
-            <Search
-              size={17}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
-              style={{ color: 'var(--app-text-soft)' }}
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama atau email"
-              aria-label="Cari nama atau email"
-              className="app-input pl-10"
-              style={{ height: 42, borderRadius: 12 }}
-            />
+          <div className="app-card hidden overflow-x-auto p-0 lg:block">
+            <table className="w-full min-w-[1100px] table-fixed text-[13px]">
+              <colgroup>
+                <col />
+                <col className="w-[170px]" />
+                <col />
+                <col className="w-[100px]" />
+                <col className="w-[180px]" />
+                <col className="w-[130px]" />
+                <col className="w-[130px]" />
+                <col className="w-[90px]" />
+              </colgroup>
+              <thead style={{ background: 'var(--pm-tint)' }}>
+                <tr>
+                  {(
+                    [
+                      ['Brand', 'left'],
+                      ['Pemilik', 'left'],
+                      ['Email', 'left'],
+                      ['Paket', 'left'],
+                      ['Aktivitas terakhir', 'left'],
+                      ['Revenue', 'right'],
+                      ['Terdaftar', 'left'],
+                      ['Aksi', 'right'],
+                    ] as const
+                  ).map(([label, align]) => (
+                    <th
+                      key={label}
+                      className={`px-4 py-3 text-[11px] font-bold uppercase tracking-wide ${align === 'right' ? 'text-right' : 'text-left'}`}
+                      style={{ color: 'var(--pm-gold)' }}
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((user) => (
+                  <CustomerTableRow key={user.id} user={user} onNotice={setNotice} />
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        {visible.length === 0 ? (
-          <div className="app-card flex flex-col items-center gap-2 p-10 text-center">
-            <Inbox size={28} style={{ color: 'var(--app-text-mute)' }} />
-            <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-              Belum ada customer yang cocok.
-            </p>
-          </div>
-        ) : (
-          <div className="app-card overflow-hidden">
-            <div
-              className={`grid ${COLUMNS} items-center gap-4 px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide`}
-              style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold)' }}
-            >
-              <span>Customer</span>
-              <span>Paket</span>
-              <span>Status</span>
-              <span>Aktivitas terakhir</span>
-              <span>Revenue</span>
-              <span>Terdaftar</span>
-              <span>Aksi</span>
-            </div>
-            {visible.map((user) => (
-              <CustomerTableRow
-                key={user.id}
-                user={user}
-                onNotice={setNotice}
-              />
-            ))}
-          </div>
-        )}
-      </main>
+        </>
+      )}
       {notice && <Toast message={notice} onClose={() => setNotice(null)} />}
-    </>
+    </main>
   )
 }
 
-function useDeleteBrand(
-  user: AdminUserRow,
-  onNotice: (message: string) => void,
-) {
+function useDeleteBrand(user: AdminUserRow, onNotice: (message: string) => void) {
   const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -279,13 +202,11 @@ function useDeleteBrand(
     try {
       const result = await deleteBrandAdmin({ data: { brandId: user.brandId } })
       setConfirmOpen(false)
-      onNotice(
-        `Brand "${user.brandName || user.name}" dan ${result.deletedUsers} akun dihapus`,
-      )
+      onNotice(`Brand "${user.brandName || user.name}" dan ${result.deletedUsers} akun dihapus`)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-metrics'] }),
-        queryClient.invalidateQueries({ queryKey: ['admin-subscriptions'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-transactions'] }),
       ])
     } catch (err) {
       setConfirmOpen(false)
@@ -319,7 +240,53 @@ function DeleteBrandModal({
   )
 }
 
-/** Kartu satu customer: identitas, badge status, aktivitas, dan revenue-nya. */
+/** Badge paket; untuk PRO, masa aktifnya ada di tooltip. */
+function PlanBadge({ user }: { user: AdminUserRow }) {
+  const badge = PLAN_BADGE[user.plan]
+  return (
+    <span
+      className="app-badge whitespace-nowrap"
+      style={{ background: badge.bg, color: badge.fg }}
+      title={user.plan === 'pro' && user.proUntil ? `Aktif sampai ${formatDate(user.proUntil)}` : undefined}
+    >
+      {badge.label}
+    </span>
+  )
+}
+
+/** Tanggal aktivitas terakhir + titik hijau kalau masih aktif (7 hari terakhir). */
+function Activity({ user }: { user: AdminUserRow }) {
+  if (!user.lastActivityAt) {
+    return <span style={{ color: 'var(--app-text-mute)' }}>Belum ada</span>
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-2 whitespace-nowrap"
+      title={user.isActive ? 'Aktif 7 hari terakhir' : 'Tidak aktif 7 hari terakhir'}
+    >
+      <span
+        aria-hidden
+        className="h-2 w-2 shrink-0 rounded-full"
+        style={{ background: user.isActive ? 'var(--app-success)' : 'var(--app-border)' }}
+      />
+      <span style={{ color: 'var(--app-text-soft)' }}>{formatDateTime(user.lastActivityAt)}</span>
+      <span className="sr-only">{user.isActive ? '(aktif)' : '(tidak aktif)'}</span>
+    </span>
+  )
+}
+
+function AdminTag() {
+  return (
+    <span
+      className="app-badge shrink-0"
+      style={{ background: 'var(--app-border)', color: 'var(--app-text-soft)' }}
+    >
+      Admin
+    </span>
+  )
+}
+
+/** Kartu satu customer di mobile. */
 function CustomerCard({
   user,
   onNotice,
@@ -327,100 +294,50 @@ function CustomerCard({
   user: AdminUserRow
   onNotice: (message: string) => void
 }) {
-  const badge = PLAN_BADGE[user.plan]
   const del = useDeleteBrand(user, onNotice)
-  const { setConfirmOpen } = del
 
   return (
-    <div className="app-card p-4">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">
-            {user.brandName || user.name}
+    <article className="app-card flex flex-col gap-3 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-[15px] font-bold">
+            <span className="truncate">{user.brandName || user.name}</span>
+            {user.isAdmin && <AdminTag />}
           </p>
-          <p
-            className="truncate text-xs"
-            style={{ color: 'var(--app-text-soft)' }}
-          >
+          <p className="truncate text-xs" style={{ color: 'var(--app-text-soft)' }}>
             {user.brandName ? `${user.name} · ${user.email}` : user.email}
-            {user.adminCount > 0 && ` · ${user.adminCount} admin`}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-          {user.isAdmin && (
-            <span
-              className="app-badge"
-              style={{
-                background: 'var(--app-border)',
-                color: 'var(--app-text-soft)',
-              }}
-            >
-              Admin
-            </span>
-          )}
-          <span
-            className="app-badge"
-            style={{ background: badge.bg, color: badge.fg }}
-          >
-            {badge.label}
-          </span>
-          {user.hasPending && (
-            <span
-              className="app-badge"
-              style={{
-                background: 'var(--app-warning-soft)',
-                color: 'var(--app-warning)',
-              }}
-            >
-              Pending
-            </span>
-          )}
-        </div>
+        <PlanBadge user={user} />
       </div>
 
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-        <Field
-          label="Status aktif"
-          value={user.isActive ? 'Aktif' : 'Tidak aktif'}
-          valueColor={
-            user.isActive ? 'var(--app-success)' : 'var(--app-text-mute)'
-          }
-        />
-        <Field
-          label="Aktivitas terakhir"
-          value={
-            user.lastActivityAt
-              ? formatDateTime(user.lastActivityAt)
-              : 'Belum ada aktivitas'
-          }
-        />
-        <Field label="Total revenue" value={formatIDR(user.revenue)} />
-        <Field label="Terdaftar" value={formatDateTime(user.createdAt)} />
-        {/* "Aktif sampai" cuma ditampilkan buat yang sedang PRO. */}
-        {user.plan === 'pro' && (
-          <Field
-            label="Aktif sampai"
-            value={user.proUntil ? formatDateTime(user.proUntil) : '-'}
-          />
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+        <Field label="Aktivitas terakhir">
+          <Activity user={user} />
+        </Field>
+        <Field label="Revenue">
+          <span className="pm-num font-bold">{formatRupiah(user.revenue)}</span>
+        </Field>
+        <Field label="Terdaftar">{formatDate(user.createdAt)}</Field>
+        {user.plan === 'pro' && user.proUntil && (
+          <Field label="PRO sampai">{formatDate(user.proUntil)}</Field>
         )}
-      </div>
+        {user.adminCount > 0 && <Field label="Admin brand">{user.adminCount} akun</Field>}
+      </dl>
 
       <button
         type="button"
-        onClick={() => setConfirmOpen(true)}
-        className="mt-3 flex items-center gap-1.5 text-xs font-semibold"
+        onClick={() => del.setConfirmOpen(true)}
+        className="flex items-center gap-1.5 self-start text-xs font-semibold"
         style={{ color: 'var(--app-danger)' }}
       >
         <Trash2 size={13} />
         Hapus brand
       </button>
-
       <DeleteBrandModal user={user} {...del} />
-    </div>
+    </article>
   )
 }
-
-const COLUMNS = 'grid-cols-[minmax(0,1fr)_90px_100px_170px_130px_150px_70px]'
 
 /** Satu baris tabel customer di desktop. */
 function CustomerTableRow({
@@ -430,104 +347,65 @@ function CustomerTableRow({
   user: AdminUserRow
   onNotice: (message: string) => void
 }) {
-  const badge = PLAN_BADGE[user.plan]
   const del = useDeleteBrand(user, onNotice)
 
   return (
-    <div
-      className={`grid ${COLUMNS} items-center gap-4 border-t px-5 py-3`}
-      style={{ borderColor: 'var(--app-border)' }}
-    >
-      <div className="min-w-0">
-        <p className="flex items-center gap-2 text-sm font-bold">
-          <span className="truncate">{user.brandName || user.name}</span>
-          {user.isAdmin && (
-            <span
-              className="app-badge shrink-0"
-              style={{
-                background: 'var(--app-border)',
-                color: 'var(--app-text-soft)',
-              }}
-            >
-              Admin
-            </span>
-          )}
-        </p>
-        <p
-          className="truncate text-[11px]"
-          style={{ color: 'var(--app-text-soft)' }}
-        >
-          {user.brandName ? `${user.name} · ${user.email}` : user.email}
-          {user.adminCount > 0 && ` · ${user.adminCount} admin`}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-1">
-        <span
-          className="app-badge"
-          style={{ background: badge.bg, color: badge.fg }}
-        >
-          {badge.label}
-        </span>
-        {user.hasPending && (
-          <span
-            className="app-badge"
-            style={{
-              background: 'var(--app-warning-soft)',
-              color: 'var(--app-warning)',
-            }}
-          >
-            Pending
+    <tr className="border-t align-middle" style={{ borderColor: 'var(--app-border)' }}>
+      <td className="px-4 py-3">
+        <p className="flex items-center gap-2 font-semibold">
+          <span className="truncate" title={user.brandName || user.name}>
+            {user.brandName || user.name}
           </span>
+          {user.isAdmin && <AdminTag />}
+        </p>
+      </td>
+      <td className="px-4 py-3">
+        <p className="truncate" title={user.name}>
+          {user.name}
+        </p>
+        {user.adminCount > 0 && (
+          <p className="text-[11px]" style={{ color: 'var(--app-text-soft)' }}>
+            + {user.adminCount} admin
+          </p>
         )}
-      </div>
-      <span
-        className="text-[13px] font-semibold"
-        style={{
-          color: user.isActive ? 'var(--app-success)' : 'var(--app-text-mute)',
-        }}
-      >
-        {user.isActive ? 'Aktif' : 'Tidak aktif'}
-      </span>
-      <span className="text-[13px]" style={{ color: 'var(--app-text-soft)' }}>
-        {user.lastActivityAt
-          ? formatDateTime(user.lastActivityAt)
-          : 'Belum ada aktivitas'}
-      </span>
-      <span className="text-[13px] font-bold">{formatIDR(user.revenue)}</span>
-      <span className="text-[13px]" style={{ color: 'var(--app-text-soft)' }}>
-        {formatDateTime(user.createdAt)}
-      </span>
-      <button
-        type="button"
-        onClick={() => del.setConfirmOpen(true)}
-        className="self-center text-left text-[13px] font-semibold"
-        style={{ color: 'var(--app-danger)' }}
-      >
-        Hapus
-      </button>
-      <DeleteBrandModal user={user} {...del} />
-    </div>
+      </td>
+      <td className="px-4 py-3" style={{ color: 'var(--app-text-soft)' }}>
+        <p className="truncate" title={user.email}>
+          {user.email}
+        </p>
+      </td>
+      <td className="px-4 py-3">
+        <PlanBadge user={user} />
+      </td>
+      <td className="px-4 py-3">
+        <Activity user={user} />
+      </td>
+      <td className="pm-num whitespace-nowrap px-4 py-3 text-right font-bold">
+        {formatRupiah(user.revenue)}
+      </td>
+      <td className="whitespace-nowrap px-4 py-3" style={{ color: 'var(--app-text-soft)' }}>
+        {formatDate(user.createdAt)}
+      </td>
+      <td className="px-4 py-3 text-right">
+        <button
+          type="button"
+          onClick={() => del.setConfirmOpen(true)}
+          className="text-[13px] font-semibold"
+          style={{ color: 'var(--app-danger)' }}
+        >
+          Hapus
+        </button>
+        <DeleteBrandModal user={user} {...del} />
+      </td>
+    </tr>
   )
 }
 
-function Field({
-  label,
-  value,
-  valueColor,
-}: {
-  label: string
-  value: string
-  valueColor?: string
-}) {
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <p style={{ color: 'var(--app-text-mute)' }}>{label}</p>
-      <p
-        className="font-medium"
-        style={valueColor ? { color: valueColor } : undefined}
-      >
-        {value}
-      </p>
+    <div className="min-w-0">
+      <dt style={{ color: 'var(--app-text-mute)' }}>{label}</dt>
+      <dd className="font-medium">{children}</dd>
     </div>
   )
 }

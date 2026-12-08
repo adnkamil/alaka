@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import PartnerTableToolbar from './ui/PartnerTableToolbar'
+import Pagination from './ui/Pagination'
 import RupiahInput from './ui/RupiahInput'
 import { DEFAULT_PAGE_SIZE, pageCount } from '../lib/pagination'
 import {
@@ -365,16 +366,6 @@ export default function PartnerRuleForm({
               setListPage(1)
             }}
             placeholder={b.searchProduct}
-            pager={{
-              page: listSafePage,
-              pageSize: listPageSize,
-              total: visibleSelected.length,
-              onPageChange: setListPage,
-              onPageSizeChange: (size: number) => {
-                setListPageSize(size)
-                setListPage(1)
-              },
-            }}
           />
           <div className="app-card overflow-hidden">
             <div
@@ -416,6 +407,16 @@ export default function PartnerRuleForm({
               </div>
             ))}
           </div>
+          <Pagination
+            page={listSafePage}
+            pageSize={listPageSize}
+            total={visibleSelected.length}
+            onPageChange={setListPage}
+            onPageSizeChange={(size) => {
+              setListPageSize(size)
+              setListPage(1)
+            }}
+          />
           </>
         )}
       </section>
@@ -449,16 +450,6 @@ export default function PartnerRuleForm({
                 setPickerPage(1)
               }}
               placeholder={b.searchProductName}
-              pager={{
-                page: pickerSafePage,
-                pageSize: pickerPageSize,
-                total: pickerVisible.length,
-                onPageChange: setPickerPage,
-                onPageSizeChange: (size: number) => {
-                  setPickerPageSize(size)
-                  setPickerPage(1)
-                },
-              }}
             />
 
             {bulkSizes.length > 0 && (
@@ -543,6 +534,16 @@ export default function PartnerRuleForm({
                 })}
               </div>
             )}
+            <Pagination
+              page={pickerSafePage}
+              pageSize={pickerPageSize}
+              total={pickerVisible.length}
+              onPageChange={setPickerPage}
+              onPageSizeChange={(size) => {
+                setPickerPageSize(size)
+                setPickerPage(1)
+              }}
+            />
 
             <div className="flex justify-end">
               <button

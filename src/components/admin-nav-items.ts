@@ -1,10 +1,10 @@
 import {
   CalendarDays,
   LayoutDashboard,
+  Receipt,
   Settings,
   Store,
   Users,
-  Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -14,7 +14,7 @@ export interface AdminTabDef {
     | '/admin/customers'
     | '/admin/event'
     | '/admin/partner'
-    | '/admin/topup-partner'
+    | '/admin/transaksi'
     | '/admin/pengaturan'
   label: string
   icon: LucideIcon
@@ -26,7 +26,7 @@ export const ADMIN_TABS: Array<AdminTabDef> = [
   { to: '/admin/customers', label: 'Customer', icon: Users },
   { to: '/admin/event', label: 'Event', icon: CalendarDays },
   { to: '/admin/partner', label: 'Partner', icon: Store },
-  { to: '/admin/topup-partner', label: 'Top Up', icon: Wallet },
+  { to: '/admin/transaksi', label: 'Transaksi', icon: Receipt },
   { to: '/admin/pengaturan', label: 'Pengaturan', icon: Settings },
 ]
 

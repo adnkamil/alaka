@@ -1,3 +1,5 @@
+import { Loader2 } from 'lucide-react'
+
 export interface UnderlineTabItem<TKey extends string> {
   key: TKey
   label: string
@@ -7,6 +9,8 @@ export interface UnderlineTabItem<TKey extends string> {
   highlight?: boolean
   /** Titik merah penanda ada yang perlu perhatian. */
   dot?: string
+  /** Spinner kecil penanda ada proses yang sedang berjalan; isinya label aksesibel. */
+  busy?: string
 }
 
 interface UnderlineTabsProps<TKey extends string> {
@@ -67,6 +71,15 @@ export default function UnderlineTabs<TKey extends string>({
               >
                 {item.count}
               </span>
+            )}
+            {item.busy && (
+              <Loader2
+                size={13}
+                className="animate-spin"
+                style={{ color: 'var(--app-accent)' }}
+                aria-label={item.busy}
+                role="img"
+              />
             )}
             {item.dot && (
               <span

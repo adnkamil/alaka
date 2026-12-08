@@ -372,6 +372,21 @@ export async function sendReplacementsTx(
     created.push({ submissionId, submitNo: loaded.submit.submitNo })
   }
 
+  // Harga varian pengganti dibekukan saat dikirim. Varian yang sudah ada di
+  // submit itu tetap memakai harga lamanya.
+  const { loadSlotConfig } = await import('./event-slot-queries')
+  const { freezeSubmissionPricing } = await import('./submission-pricing-queries')
+  const config = await loadSlotConfig(tx, input.calendarEventId)
+  if (config?.partnerId) {
+    for (const { submissionId } of created) {
+      await freezeSubmissionPricing(tx, {
+        submissionId,
+        partnerId: config.partnerId,
+        startIfMissing: false,
+      })
+    }
+  }
+
   await recalculateOrderStatuses(tx, [...affectedOrders])
   return created
 }

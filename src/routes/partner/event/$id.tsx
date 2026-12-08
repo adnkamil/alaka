@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  keepPreviousData,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -19,11 +18,15 @@ import {
 } from 'lucide-react'
 import SubmitStatusBadge from '../../../components/SubmitStatusBadge'
 import InvoiceDetailModal from '../../../components/InvoiceDetailModal'
-import { createInvoice, previewInvoice } from '../../../lib/invoice-functions'
+import { createInvoice } from '../../../lib/invoice-functions'
 import { hasBankAccount } from '../../../lib/invoice-rules'
 import type { PartnerSubmitRow } from '../../../lib/partner-submit-list'
 import PartnerSlotSection from '../../../components/PartnerSlotSection'
 import PartnerRevenueCard from '../../../components/PartnerRevenueCard'
+import {
+  NoJastiperState,
+  NoProductsAlert,
+} from '../../../components/PartnerEventEmptyStates'
 import PartnerProductVariantStock, {
   hasVariantOptions,
   stockSummary,
@@ -39,7 +42,6 @@ import PartnerEventStatusBadge from '../../../components/PartnerEventStatusBadge
 import ConfirmModal from '../../../components/ui/ConfirmModal'
 import { usePartnerI18n, usePartnerT } from '../../../components/PartnerI18n'
 import Toast from '../../../components/ui/Toast'
-import { displayBundleLabel, displayItemName } from '../../../lib/partner-item-label'
 import { buildWhatsAppLink, formatPhoneNumber } from '../../../lib/format'
 import { getErrorMessage } from '../../../lib/error-message'
 import { setOwnPartnerEventEnded } from '../../../lib/partner-event-functions'
@@ -57,7 +59,8 @@ import {
 } from '../../../lib/queries'
 import { todayIsoDateInAppTimeZone } from '../../../lib/timezone'
 import PartnerTableToolbar from '../../../components/ui/PartnerTableToolbar'
-import PartnerSubmitReview from '../../../components/PartnerSubmitReview'
+import AutoStockCheckActions from '../../../components/AutoStockCheckActions'
+import { useAutoStockCheck } from '../../../lib/use-auto-stock-check'
 import { useClientPager } from '../../../lib/use-client-pager'
 import SortHeader, { ariaSortOf } from '../../../components/ui/SortHeader'
 import { sortRows } from '../../../lib/table-sort'
@@ -88,19 +91,28 @@ type SubmitSortKey =
   | 'queueRank'
   | 'submitNo'
   | 'pcsTotal'
-  | 'pcsRejected'
+  | 'submitPrice'
 type ParticipantSortKey = 'brandName' | 'joinedAt' | 'waNumber' | 'orderCount'
 
 const TABS = ['info', 'produk', 'jastiper'] as const
 type Tab = (typeof TABS)[number]
 
 const PARTICIPANT_COLUMNS = 'min-w-[860px] grid-cols-[minmax(0,1fr)_150px_170px_90px_130px]'
-/** Dengan kolom Urutan, Submit ke, Ditolak, dan Status (event memakai slot). */
+/** Dengan kolom Urutan, Submit ke, Pcs, Harga submit, dan Status (event memakai slot). */
 const PARTICIPANT_COLUMNS_SLOT =
-  'min-w-[1040px] grid-cols-[minmax(0,1fr)_150px_80px_90px_70px_110px_190px]'
+  'min-w-[1080px] grid-cols-[minmax(0,1fr)_150px_80px_90px_90px_130px_190px]'
 /** Sama, dengan kolom checkbox di depan (tab Siap ditagih). */
 const PARTICIPANT_COLUMNS_SLOT_SELECT =
-  'min-w-[1090px] grid-cols-[28px_minmax(0,1fr)_150px_80px_90px_70px_110px_190px]'
+  'min-w-[1130px] grid-cols-[28px_minmax(0,1fr)_150px_80px_90px_90px_130px_190px]'
+
+/**
+ * Pcs satu submit: sebelum dicek, yang diminta jastiper; sesudah dicek, yang
+ * disetujui partner. Pcs ditolak dan dibatalkan tidak dihitung. Submit yang
+ * dibuka lagi karena pengganti: disetujui + pengganti yang menunggu dicek.
+ */
+function submitPcs(row: PartnerSubmitRow): number {
+  return row.checked ? row.pcs.approved : row.pcs.approved + row.pcs.pending
+}
 
 /** Inisial dari nama brand, mis. "Mici Shop" → "MS". */
 function initialsOf(name: string) {
@@ -137,6 +149,38 @@ function isBillable(row: PartnerSubmitRow) {
   )
 }
 
+/** Submit terpilih milik satu jastiper: satu kelompok = satu tagihan. */
+type BrandGroup = {
+  brandId: string
+  brandName: string
+  rows: Array<PartnerSubmitRow>
+  pcs: number
+  amount: number
+  /** Ada submit yang masih menunggu keputusan jastiper. */
+  awaiting: boolean
+}
+
+/** Kelompokkan submit per jastiper, urut sesuai kemunculan pertama. */
+function groupByBrand(rows: Array<PartnerSubmitRow>): Array<BrandGroup> {
+  const groups = new Map<string, BrandGroup>()
+  for (const r of rows) {
+    const g = groups.get(r.brandId) ?? {
+      brandId: r.brandId,
+      brandName: r.brandName,
+      rows: [],
+      pcs: 0,
+      amount: 0,
+      awaiting: false,
+    }
+    g.rows.push(r)
+    g.pcs += r.pcs.approved
+    g.amount += r.approvedAmount
+    g.awaiting ||= r.invoiceState === 'menunggu_keputusan'
+    groups.set(r.brandId, g)
+  }
+  return [...groups.values()]
+}
+
 /** Penanda submit yang dibuka lagi karena ada barang pengganti: didahulukan di antrean cek. */
 function ReplacementTag({ row }: { row: PartnerSubmitRow }) {
   const t = usePartnerT()
@@ -171,92 +215,6 @@ function matchesFilter(row: PartnerSubmitRow, filter: SubmitFilter) {
     case 'review':
       return row.invoice?.status === 'menunggu_review'
   }
-}
-
-/**
- * Rincian tagihan dipisah jadi Paket (satu harga per paket, isinya hanya label)
- * dan Satuan (jumlah × harga, dengan alasan kenapa tidak jadi paket).
- */
-function InvoicePreviewTable({
-  preview,
-}: {
-  preview: Extract<Awaited<ReturnType<typeof previewInvoice>>, { ok: true }>
-}) {
-  const d = usePartnerT().eventDetail
-  const paket = preview.lines.filter((l) => l.kind === 'paket')
-  const satuan = preview.lines.filter((l) => l.kind === 'satuan')
-  const sectionHead = (title: string) => (
-    <tr>
-      <th
-        colSpan={4}
-        className="pt-3 pb-1 text-left text-[11px] font-bold uppercase tracking-wide"
-        style={{ color: 'var(--app-text-soft)' }}
-      >
-        {title}
-      </th>
-    </tr>
-  )
-  return (
-    <table className="mt-2 w-full">
-      <thead style={{ color: 'var(--app-text-soft)' }}>
-        <tr>
-          <th className="py-1 text-left font-semibold">{d.previewItem}</th>
-          <th className="py-1 text-right font-semibold">{d.previewQty}</th>
-          <th className="py-1 text-right font-semibold">{d.previewPrice}</th>
-          <th className="py-1 text-right font-semibold">{d.previewSubtotal}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {paket.length > 0 && sectionHead(d.previewBundles)}
-        {paket.map((l) => (
-          <tr
-            key={`paket-${l.label}-${l.unitPrice}`}
-            className="border-t"
-            style={{ borderColor: 'var(--app-border)' }}
-          >
-            <td className="py-1.5">{displayBundleLabel(l.label)}</td>
-            <td className="pm-num py-1.5 text-right">{l.qty}</td>
-            <td className="pm-num py-1.5 text-right">{formatRupiah(l.unitPrice)}</td>
-            <td className="pm-num py-1.5 text-right font-semibold">{formatRupiah(l.amount)}</td>
-          </tr>
-        ))}
-        {satuan.length > 0 && sectionHead(d.previewSingles)}
-        {satuan.map((l) => (
-          <tr
-            key={`satuan-${l.label}-${l.unitPrice}-${l.note ?? ''}`}
-            className="border-t align-top"
-            style={{ borderColor: 'var(--app-border)' }}
-          >
-            <td className="py-1.5">
-              {displayItemName(l.label)}
-              {l.note && (
-                <span className="block" style={{ color: 'var(--app-text-soft)' }}>
-                  {l.note}
-                </span>
-              )}
-            </td>
-            <td className="pm-num py-1.5 text-right">{l.qty}</td>
-            <td className="pm-num py-1.5 text-right">{formatRupiah(l.unitPrice)}</td>
-            <td className="pm-num py-1.5 text-right font-semibold">{formatRupiah(l.amount)}</td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        {preview.saving > 0 && (
-          <tr className="border-t" style={{ borderColor: 'var(--app-border)' }}>
-            <td colSpan={3} className="py-1.5 text-right" style={{ color: 'var(--app-text-soft)' }}>
-              {d.previewSaving}
-            </td>
-            <td className="pm-num py-1.5 text-right">{formatRupiah(preview.saving)}</td>
-          </tr>
-        )}
-        <tr className="border-t" style={{ borderColor: 'var(--app-border)' }}>
-          <td colSpan={3} className="py-1.5 text-right font-semibold">{d.previewTotal}</td>
-          <td className="pm-num py-1.5 text-right font-bold">{formatRupiah(preview.totalAmount)}</td>
-        </tr>
-      </tfoot>
-    </table>
-  )
 }
 
 /** Badge status; kalau sudah ditagih, bisa diklik untuk membuka rincian tagihan. */
@@ -297,12 +255,16 @@ function SubmitFilterChips({
   counts,
   active,
   onChange,
+  checking,
 }: {
   counts: Record<SubmitFilter, number>
   active: SubmitFilter
   onChange: (next: SubmitFilter) => void
+  /** Cek stok otomatis sedang berjalan: tab "Menunggu dicek" diberi spinner. */
+  checking: boolean
 }) {
-  const d = usePartnerT().eventDetail
+  const t = usePartnerT()
+  const d = t.eventDetail
   const labels: Record<SubmitFilter, string> = {
     semua: d.filterAll,
     menunggu: d.filterWaiting,
@@ -319,6 +281,7 @@ function SubmitFilterChips({
         count: counts[key],
         // Yang menunggu dicek butuh tindakan partner, jadi badge-nya ditonjolkan.
         highlight: key === 'menunggu',
+        busy: key === 'menunggu' && checking ? t.review.runningLabel : undefined,
       }))}
       value={active}
       onChange={onChange}
@@ -364,7 +327,7 @@ function PartnerEventDetailPage() {
   )
   const { data: products } = useSuspenseQuery(partnerEventProductsQuery(id))
   const queryClient = useQueryClient()
-  const { t, formatDate, formatDateRange, intlLocale, translateError } =
+  const { t, formatDate, formatDateRange, intlLocale } =
     usePartnerI18n()
   const d = t.eventDetail
   const { data: revenue } = useQuery({
@@ -428,9 +391,9 @@ function PartnerEventDetailPage() {
       submittedAt: (r) => r.submittedAt,
       queueRank: (r) => r.queueRank,
       submitNo: (r) => r.submitNo,
-      pcsTotal: (r) => r.pcs.total,
+      pcsTotal: (r) => submitPcs(r),
       // Tampilan "–" untuk berkas belum dicek, jadi dianggap kosong.
-      pcsRejected: (r) => (r.checked ? r.pcs.rejected : null),
+      submitPrice: (r) => r.submitPrice?.amount ?? null,
     }),
   )
   // Event tanpa slot tetap satu baris per jastiper.
@@ -446,11 +409,16 @@ function PartnerEventDetailPage() {
       orderCount: (p) => p.orderCount,
     }),
   )
-  // Pilihan submit untuk satu tagihan (tab Siap ditagih). Satu tagihan = satu jastiper.
+  // Submit yang dicentang di tab Siap ditagih. Satu tagihan = satu jastiper,
+  // jadi pilihan dari beberapa jastiper dikirim sebagai beberapa tagihan.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null)
   const [confirmSend, setConfirmSend] = useState(false)
-  const [sending, setSending] = useState(false)
+  // Progres kirim (tagihan ke berapa dari berapa). Null = tidak sedang mengirim.
+  const [sendProgress, setSendProgress] = useState<{
+    done: number
+    total: number
+  } | null>(null)
   const { data: me } = useQuery(currentPartnerQuery)
   // Tanpa rekening, jastiper tidak tahu ke mana harus bayar: tagihan belum bisa dikirim.
   const bankMissing = me ? !hasBankAccount(me) : false
@@ -458,32 +426,22 @@ function PartnerEventDetailPage() {
   const selectedRows = submitRows.filter(
     (r) => selected.has(r.submissionId) && isBillable(r),
   )
-  // Berkas yang masih menunggu keputusan jastiper ikut ditagih apa adanya:
-  // barang yang ditolak dianggap tidak diganti.
-  const awaitingRows = selectedRows.filter(
-    (r) => r.invoiceState === 'menunggu_keputusan',
-  )
-  const waiveBlocking = awaitingRows.length > 0
-  const selectedBrandId = selectedRows.at(0)?.brandId ?? null
-  const selectedTotals = {
-    pcs: selectedRows.reduce((n, r) => n + r.pcs.approved, 0),
-    amount: selectedRows.reduce((n, r) => n + r.approvedAmount, 0),
+  const selectedGroups = groupByBrand(selectedRows)
+  const multiBrand = selectedGroups.length > 1
+  // Kirim ke banyak jastiper sekaligus melewati jastiper yang submitnya masih
+  // menunggu keputusan. Satu jastiper saja: submit itu ditagih apa adanya,
+  // dengan peringatan di modal.
+  const skippedGroups = multiBrand ? selectedGroups.filter((g) => g.awaiting) : []
+  const sendGroups = multiBrand
+    ? selectedGroups.filter((g) => !g.awaiting)
+    : selectedGroups
+  const singleWaive = !multiBrand && (selectedGroups.at(0)?.awaiting ?? false)
+  // Harga submit sudah dikunci, jadi total tagihan = jumlah harga submit.
+  const sendTotals = {
+    submits: sendGroups.reduce((n, g) => n + g.rows.length, 0),
+    pcs: sendGroups.reduce((n, g) => n + g.pcs, 0),
+    amount: sendGroups.reduce((n, g) => n + g.amount, 0),
   }
-  // Total final dihitung server: barang satuan dari pesanan berbeda bisa digabung jadi paket.
-  const selectedIds = selectedRows.map((r) => r.submissionId).sort()
-  const { data: preview } = useQuery({
-    queryKey: ['invoice-preview', id, selectedIds, waiveBlocking],
-    queryFn: () =>
-      previewInvoice({
-        data: { calendarEventId: id, submissionIds: selectedIds, waiveBlocking },
-      }),
-    enabled: selectedIds.length > 0,
-    placeholderData: keepPreviousData,
-  })
-  const previewOk = preview?.ok ? preview : null
-  const previewError =
-    preview && !preview.ok ? translateError(preview.error) : null
-  const finalAmount = previewOk?.totalAmount ?? selectedTotals.amount
   const toggleSelected = (submissionId: string) =>
     setSelected((prev) => {
       const next = new Set(prev)
@@ -491,38 +449,94 @@ function PartnerEventDetailPage() {
       else next.add(submissionId)
       return next
     })
-  const selectAllOfBrand = (brandId: string) =>
+  // Submit dari jastiper yang sudah dipilih tapi belum ikut dicentang.
+  const selectedBrandIds = new Set(selectedRows.map((r) => r.brandId))
+  const moreOfSelectedBrands = submitRows.filter(
+    (r) =>
+      selectedBrandIds.has(r.brandId) &&
+      isBillable(r) &&
+      !selected.has(r.submissionId),
+  )
+  const selectAllOfSelectedBrands = () =>
     setSelected(
-      new Set(
-        submitRows
-          .filter((r) => r.brandId === brandId && isBillable(r))
-          .map((r) => r.submissionId),
-      ),
+      (prev) =>
+        new Set([...prev, ...moreOfSelectedBrands.map((r) => r.submissionId)]),
     )
+  // Centang semua: semua submit yang bisa ditagih di daftar (ikut pencarian).
+  const billableVisible = filteredSubmits.filter(isBillable)
+  const allVisibleSelected =
+    billableVisible.length > 0 &&
+    billableVisible.every((r) => selected.has(r.submissionId))
+  const someVisibleSelected = billableVisible.some((r) =>
+    selected.has(r.submissionId),
+  )
+  const toggleAllVisible = () =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const r of billableVisible) {
+        if (allVisibleSelected) next.delete(r.submissionId)
+        else next.add(r.submissionId)
+      }
+      return next
+    })
+  const selectAllCheckbox = (className: string) => (
+    <input
+      type="checkbox"
+      className={className}
+      checked={allVisibleSelected}
+      ref={(el) => {
+        if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected
+      }}
+      disabled={billableVisible.length === 0}
+      onChange={toggleAllVisible}
+      aria-label={d.selectAllVisible}
+    />
+  )
+  // Tagihan dibuat satu per satu per jastiper: tiap permintaan kecil, dan
+  // yang gagal tidak membatalkan yang sudah terkirim.
   async function handleSendInvoice() {
-    setSending(true)
+    const groups = sendGroups
+    const sentIds = new Set<string>()
+    const failures: Array<string> = []
+    setSendProgress({ done: 0, total: groups.length })
     try {
-      await createInvoice({
-        data: {
-          calendarEventId: id,
-          submissionIds: selectedRows.map((r) => r.submissionId),
-          waiveBlocking,
-        },
-      })
+      for (const [i, g] of groups.entries()) {
+        try {
+          await createInvoice({
+            data: {
+              calendarEventId: id,
+              submissionIds: g.rows.map((r) => r.submissionId),
+              waiveBlocking: singleWaive,
+            },
+          })
+          for (const r of g.rows) sentIds.add(r.submissionId)
+        } catch (err) {
+          const message = getErrorMessage(err, d.invoiceSendFailed)
+          failures.push(groups.length === 1 ? message : `${g.brandName} (${message})`)
+        }
+        setSendProgress({ done: i + 1, total: groups.length })
+      }
       await refreshInvoiceData()
-      setSelected(new Set())
-      setNotice(d.invoiceSent)
-    } catch (err) {
-      setNotice(getErrorMessage(err, d.invoiceSendFailed))
     } finally {
-      setSending(false)
+      // Yang gagal dan yang dilewati tetap dicentang supaya bisa dicoba lagi.
+      setSelected((prev) => new Set([...prev].filter((sid) => !sentIds.has(sid))))
+      const sent = groups.length - failures.length
+      setNotice(
+        failures.length === 0
+          ? sent === 1
+            ? d.invoiceSent
+            : d.invoicesSent(sent)
+          : groups.length === 1
+            ? failures[0]
+            : d.invoicesPartial(sent, failures.join('; ')),
+      )
+      setSendProgress(null)
       setConfirmSend(false)
     }
   }
   function refreshInvoiceData() {
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: ['partner-submit-list', id] }),
-      queryClient.invalidateQueries({ queryKey: ['invoice-preview', id] }),
       queryClient.invalidateQueries({ queryKey: ['partner-event-revenue', id] }),
       queryClient.invalidateQueries({ queryKey: ['partner-jastiper-detail', id] }),
       queryClient.invalidateQueries({ queryKey: ['partner-invoices'] }),
@@ -540,6 +554,7 @@ function PartnerEventDetailPage() {
   const productPager = useClientPager(filteredProducts)
 
   const status = partnerEventStatus(event, todayIsoDateInAppTimeZone())
+  const showNoProducts = products.length === 0 && !event.isEnded
   const totalOrders = participants.reduce((sum, p) => sum + p.orderCount, 0)
 
   async function handleSetEnded(ended: boolean) {
@@ -560,86 +575,58 @@ function PartnerEventDetailPage() {
     }
   }
 
-  // Bar aksi tempel di bawah saat ada submit yang dipilih untuk ditagih.
-  const invoiceBar = selectMode && selectedRows.length > 0 && (
-    <div
-      className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3 shadow-lg"
-      style={{ background: 'var(--app-card)', borderColor: 'var(--app-border)' }}
-    >
-      <p className="text-sm">
-        <span className="font-bold">{selectedRows[0].brandName}</span>
-        <span className="pm-num" style={{ color: 'var(--app-text-soft)' }}>
-          {' · '}
-          {d.barSummary(selectedRows.length, selectedTotals.pcs)}
-        </span>
-        {previewOk && previewOk.saving > 0 && (
-          <span
-            className="pm-num"
-            style={{ color: 'var(--app-text-soft)' }}
-            title={d.unitPriceTitle}
-          >
-            <span className="line-through">{formatRupiah(previewOk.rawAmount)}</span>{' '}
-            <span className="text-[11px]">{d.unitPrice}</span>{' '}
-          </span>
-        )}
-        <span className="pm-num font-bold">{formatRupiah(finalAmount)}</span>
-      </p>
-      {previewOk && previewOk.bundleCount > 0 && (
-        <p className="w-full text-xs" style={{ color: 'var(--app-text-soft)' }}>
-          {d.bundleNoteStart(previewOk.bundleCount)}
-          {previewOk.saving > 0 && d.bundleNoteSaving(formatRupiah(previewOk.saving))}.
-        </p>
-      )}
-      {previewOk && previewOk.lines.length > 0 && (
-        <details className="w-full text-xs">
-          <summary className="cursor-pointer font-semibold">
-            {d.breakdown(previewOk.lines.length)}
-          </summary>
-          <InvoicePreviewTable preview={previewOk} />
-        </details>
-      )}
-      {previewError && (
-        <p className="w-full text-xs" style={{ color: 'var(--app-danger)' }}>
-          {previewError}
-        </p>
-      )}
-      {waiveBlocking && (
-        <p
-          className="w-full rounded-lg p-2 text-xs"
-          style={{ background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }}
-        >
-          {d.waiveWarning(awaitingRows.map((r) => r.submitNo).join(', '))}
-        </p>
-      )}
-      {bankMissing && (
-        <p className="w-full text-xs" style={{ color: 'var(--app-danger)' }}>
-          {d.bankMissingStart}
-          <Link to="/partner/profil" className="font-semibold underline">
-            {d.bankMissingLink}
-          </Link>
-          {d.bankMissingEnd}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {selectedBrandId && (
-          <button
-            type="button"
-            onClick={() => selectAllOfBrand(selectedBrandId)}
-            className="app-btn-outline"
-            style={{ minHeight: 40, fontSize: 13 }}
-          >
-            {d.selectAllOfJastiper}
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={bankMissing || previewError !== null}
-          onClick={() => setConfirmSend(true)}
-          className="app-btn-primary disabled:opacity-50"
+  // Tombol tagih selalu tampil di tab Siap ditagih. Desktop: di toolbar tabel
+  // (kanan kolom cari). HP: bar melayang di bawah layar. Jumlah dan total
+  // ditampilkan di modal konfirmasi.
+  // Cek stok otomatis dipasang di level halaman supaya tetap jalan saat pindah tab.
+  const autoCheck = useAutoStockCheck(id)
+  const stockActions = slotEnabled && submitFilter === 'menunggu' && (
+    <AutoStockCheckActions check={autoCheck} />
+  )
+  const allSkipped = selectedRows.length > 0 && sendGroups.length === 0
+  const invoiceActions = selectMode && (
+    <div className="flex w-full shrink-0 gap-2 sm:w-auto">
+      <button
+        type="button"
+        disabled={moreOfSelectedBrands.length === 0}
+        onClick={selectAllOfSelectedBrands}
+        className="app-btn-outline flex-1 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+        style={{ minHeight: 40, fontSize: 13 }}
+      >
+        {d.selectAllOfJastiper}
+      </button>
+      {bankMissing ? (
+        <Link
+          to="/partner/profil"
+          title={d.bankMissingTitle}
+          className="app-btn-primary flex-1 whitespace-nowrap no-underline sm:flex-none"
           style={{ minHeight: 40, fontSize: 13 }}
         >
-          {d.sendInvoice}
+          {d.fillBankFirst}
+        </Link>
+      ) : (
+        <button
+          type="button"
+          disabled={sendGroups.length === 0}
+          title={allSkipped ? d.allAwaitingTitle : undefined}
+          onClick={() => setConfirmSend(true)}
+          className="app-btn-primary flex-1 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+          style={{ minHeight: 40, fontSize: 13, minWidth: 96 }}
+        >
+          {d.bill}
         </button>
+      )}
+    </div>
+  )
+  const invoiceBar = selectMode && (
+    <div className="pointer-events-none sticky bottom-4 z-20 mt-2 flex justify-center">
+      <div
+        role="region"
+        aria-label={d.sendInvoice}
+        className="pointer-events-auto flex w-full flex-col gap-2 rounded-2xl border p-2 shadow-lg"
+        style={{ background: 'var(--app-card)', borderColor: 'var(--app-border)' }}
+      >
+        {invoiceActions}
       </div>
     </div>
   )
@@ -724,13 +711,19 @@ function PartnerEventDetailPage() {
           </div>
         </div>
 
+        {showNoProducts && <NoProductsAlert eventId={id} />}
 
         <UnderlineTabs
           ariaLabel={d.contentTabs}
           items={[
             { key: 'info', label: d.tabInfo },
             { key: 'produk', label: d.tabProducts, count: products.length },
-            { key: 'jastiper', label: d.tabJastiper, count: participants.length },
+            {
+              key: 'jastiper',
+              label: d.tabJastiper,
+              count: participants.length,
+              busy: autoCheck.busy ? t.review.runningLabel : undefined,
+            },
           ]}
           value={tab}
           onChange={setTab}
@@ -792,7 +785,6 @@ function PartnerEventDetailPage() {
                 productPager.resetPage()
               }}
               placeholder={d.searchProduct}
-              pager={productPager.pager}
             />
             {products.length === 0 ? (
               <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
@@ -907,22 +899,21 @@ function PartnerEventDetailPage() {
                 )
               })
             )}
+            <Pagination {...productPager.pager} className="justify-center" />
           </section>
         )}
 
         {tab === 'jastiper' && (
           <section className="flex flex-col gap-2.5">
-            <PartnerSubmitReview calendarEventId={id} barOnly />
             {participants.length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-                {d.noJastiper}
-              </p>
+              <NoJastiperState eventId={id} hasProducts={products.length > 0} />
             ) : (
               <>
                 {slotEnabled && (
                   <SubmitFilterChips
                     counts={submitCounts}
                     active={submitFilter}
+                    checking={autoCheck.busy}
                     onChange={(next) => {
                       setSubmitFilter(next)
                       setSelected(new Set())
@@ -938,8 +929,14 @@ function PartnerEventDetailPage() {
                     submitPager.resetPage()
                   }}
                   placeholder={d.searchJastiper}
-                  pager={slotEnabled ? submitPager.pager : participantPager.pager}
+                  actions={stockActions}
                 />
+                {selectMode && billableVisible.length > 0 && (
+                  <label className="flex items-center gap-3 px-3 text-sm font-semibold">
+                    {selectAllCheckbox('size-5 shrink-0')}
+                    {d.selectAllVisible}
+                  </label>
+                )}
                 {(slotEnabled ? submitPager : participantPager).paged.length === 0 && (
                   <p className="py-4 text-center text-sm" style={{ color: 'var(--app-text-soft)' }}>
                     {slotEnabled && submitRows.length === 0 && searchKey === ''
@@ -958,8 +955,6 @@ function PartnerEventDetailPage() {
                             type="checkbox"
                             className="size-5 shrink-0"
                             checked={selected.has(row.submissionId)}
-                            disabled={selectedBrandId !== null && row.brandId !== selectedBrandId}
-                            title={selectedBrandId !== null && row.brandId !== selectedBrandId ? d.oneInvoiceOneJastiper : undefined}
                             onChange={() => toggleSelected(row.submissionId)}
                             aria-label={d.selectSubmission(row.submitNo, row.brandName)}
                           />
@@ -1040,6 +1035,10 @@ function PartnerEventDetailPage() {
                         </div>
                       )
                     })}
+                <Pagination
+                  {...(slotEnabled ? submitPager.pager : participantPager.pager)}
+                  className="justify-center"
+                />
                 {slotEnabled && <NotSubmittedNote list={notSubmitted} />}
                 {invoiceBar}
               </>
@@ -1162,17 +1161,16 @@ function PartnerEventDetailPage() {
           </aside>
 
           <div className="flex min-w-0 flex-col gap-4">
-            <PartnerSubmitReview calendarEventId={id} barOnly />
+            {showNoProducts && <NoProductsAlert eventId={id} />}
             {participants.length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-                {d.noJastiper}
-              </p>
+              <NoJastiperState eventId={id} hasProducts={products.length > 0} />
             ) : (
               <>
                 {slotEnabled && (
                   <SubmitFilterChips
                     counts={submitCounts}
                     active={submitFilter}
+                    checking={autoCheck.busy}
                     onChange={(next) => {
                       setSubmitFilter(next)
                       setSelected(new Set())
@@ -1188,14 +1186,14 @@ function PartnerEventDetailPage() {
                     submitPager.resetPage()
                   }}
                   placeholder={d.searchJastiper}
-                  pager={slotEnabled ? submitPager.pager : participantPager.pager}
+                  actions={invoiceActions || stockActions}
                 />
                 <div className="app-card overflow-x-auto">
                   <div
                     className={`grid ${slotEnabled ? (selectMode ? PARTICIPANT_COLUMNS_SLOT_SELECT : PARTICIPANT_COLUMNS_SLOT) : PARTICIPANT_COLUMNS} items-center gap-4 px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide`}
                     style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold)' }}
                   >
-                    {selectMode && <span aria-hidden="true" />}
+                    {selectMode && selectAllCheckbox('size-4')}
                     {slotEnabled ? (
                       <>
                         {(
@@ -1205,7 +1203,7 @@ function PartnerEventDetailPage() {
                             [d.colQueue, 'queueRank'],
                             [d.colSubmitNo, 'submitNo'],
                             [d.colPcs, 'pcsTotal'],
-                            [d.colRejected, 'pcsRejected'],
+                            [d.colSubmitPrice, 'submitPrice'],
                           ] as const
                         ).map(([label, key]) => (
                           <div key={key} role="columnheader" aria-sort={ariaSortOf(submitSort.sort, key)}>
@@ -1267,8 +1265,6 @@ function PartnerEventDetailPage() {
                               type="checkbox"
                               className="size-4"
                               checked={selected.has(row.submissionId)}
-                              disabled={selectedBrandId !== null && row.brandId !== selectedBrandId}
-                              title={selectedBrandId !== null && row.brandId !== selectedBrandId ? d.oneInvoiceOneJastiper : undefined}
                               onChange={() => toggleSelected(row.submissionId)}
                               aria-label={d.selectSubmission(row.submitNo, row.brandName)}
                             />
@@ -1296,20 +1292,10 @@ function PartnerEventDetailPage() {
                           </span>
                           <span className="pm-num text-sm font-bold">#{row.queueRank}</span>
                           <span className="pm-num text-sm font-bold">#{row.submitNo}</span>
-                          <span className="pm-num text-sm font-bold">{row.pcs.total}</span>
-                          <div>
-                            {row.checked && row.pcs.rejected > 0 ? (
-                              <span
-                                className="app-badge"
-                                title={d.rejectedTitle}
-                                style={{ background: 'var(--app-danger-soft)', color: 'var(--app-danger)' }}
-                              >
-                                {row.pcs.rejected} pcs
-                              </span>
-                            ) : (
-                              <span className="text-sm" style={{ color: 'var(--app-text-soft)' }}>–</span>
-                            )}
-                          </div>
+                          <span className="pm-num text-sm font-bold">{submitPcs(row)}</span>
+                          <span className="pm-num text-sm font-bold">
+                            {row.submitPrice && row.submitPrice.amount > 0 ? formatRupiah(row.submitPrice.amount) : '–'}
+                          </span>
                           <div>
                             <RowStatus row={row} onOpenInvoice={setOpenInvoiceId} />
                           </div>
@@ -1368,7 +1354,6 @@ function PartnerEventDetailPage() {
                   className="justify-end"
                 />
                 {slotEnabled && <NotSubmittedNote list={notSubmitted} />}
-                {invoiceBar}
               </>
             )}
           </div>
@@ -1388,24 +1373,94 @@ function PartnerEventDetailPage() {
       <ConfirmModal
         open={confirmSend}
         danger={false}
-        title={d.sendConfirmTitle(selectedRows.at(0)?.brandName ?? null)}
-        content={d.sendConfirmBody({
-          submits: selectedRows.length,
-          pcs: selectedTotals.pcs,
-          amount: formatRupiah(finalAmount),
-          bundles: previewOk?.bundleCount ?? 0,
-          saving:
-            previewOk && previewOk.saving > 0
-              ? formatRupiah(previewOk.saving)
-              : null,
-          waiveSubmits: waiveBlocking
-            ? awaitingRows.map((r) => r.submitNo).join(', ')
-            : null,
-        })}
-        okText={d.sendInvoice}
+        title={
+          multiBrand
+            ? d.sendConfirmTitleMany(sendGroups.length)
+            : d.sendConfirmTitle(selectedGroups.at(0)?.brandName ?? null)
+        }
+        content={
+          <>
+            {multiBrand ? (
+              <ul className="mt-1 flex flex-col text-sm" style={{ color: 'var(--app-text)' }}>
+                {sendGroups.map((g) => (
+                  <li key={g.brandId} className="flex items-baseline justify-between gap-3 py-1">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{g.brandName}</span>
+                      <span className="pm-num text-xs" style={{ color: 'var(--app-text-soft)' }}>
+                        {d.confirmRowSummary(g.rows.length, g.pcs)}
+                      </span>
+                    </span>
+                    <span className="pm-num shrink-0 font-semibold">{formatRupiah(g.amount)}</span>
+                  </li>
+                ))}
+                <li
+                  className="mt-1 flex items-baseline justify-between gap-3 border-t pt-2"
+                  style={{ borderColor: 'var(--app-border)' }}
+                >
+                  <span>
+                    <span className="block font-semibold">{d.confirmTotal}</span>
+                    <span className="pm-num text-xs" style={{ color: 'var(--app-text-soft)' }}>
+                      {d.confirmRowSummary(sendTotals.submits, sendTotals.pcs)}
+                    </span>
+                  </span>
+                  <span className="pm-num shrink-0 font-bold">{formatRupiah(sendTotals.amount)}</span>
+                </li>
+              </ul>
+            ) : (
+              <dl className="mt-1 flex flex-col gap-1.5 text-sm" style={{ color: 'var(--app-text)' }}>
+                {[
+                  [d.confirmSubmits, String(sendTotals.submits)],
+                  [d.confirmPcs, String(sendTotals.pcs)],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-3">
+                    <dt style={{ color: 'var(--app-text-soft)' }}>{label}</dt>
+                    <dd className="pm-num font-semibold">{value}</dd>
+                  </div>
+                ))}
+                <div
+                  className="flex justify-between gap-3 border-t pt-1.5"
+                  style={{ borderColor: 'var(--app-border)' }}
+                >
+                  <dt className="font-semibold">{d.confirmTotal}</dt>
+                  <dd className="pm-num font-bold">{formatRupiah(sendTotals.amount)}</dd>
+                </div>
+              </dl>
+            )}
+            {skippedGroups.length > 0 && (
+              <p
+                className="mt-3 rounded-lg p-2"
+                style={{ background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }}
+              >
+                {d.sendSkipped(skippedGroups.map((g) => g.brandName).join(', '))}
+              </p>
+            )}
+            <p className="mt-3">{d.sendConfirmNote}</p>
+            {singleWaive && (
+              <p
+                className="mt-2 rounded-lg p-2"
+                style={{ background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }}
+              >
+                {d.sendConfirmWaive(
+                  selectedRows
+                    .filter((r) => r.invoiceState === 'menunggu_keputusan')
+                    .map((r) => r.submitNo)
+                    .join(', '),
+                )}
+              </p>
+            )}
+          </>
+        }
+        okText={multiBrand ? d.sendMany(sendGroups.length) : d.sendInvoice}
         cancelText={t.common.cancel}
-        loadingText={d.sending}
-        loading={sending}
+        loadingText={
+          sendProgress && sendProgress.total > 1
+            ? d.sendingProgress(
+                Math.min(sendProgress.done + 1, sendProgress.total),
+                sendProgress.total,
+              )
+            : d.sending
+        }
+        loading={sendProgress !== null}
         onOk={handleSendInvoice}
         onCancel={() => setConfirmSend(false)}
       />

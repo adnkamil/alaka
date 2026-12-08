@@ -5,9 +5,9 @@ import { useState } from 'react'
 import { PARTNER_STATUS_FILTERS } from '../../../lib/event-slot'
 import { getPartnerEventPicklist } from '../../../lib/partner-picklist-functions'
 import { useClientPager } from '../../../lib/use-client-pager'
-import UnderlineTabs from '../../../components/ui/UnderlineTabs'
 import { usePartnerT } from '../../../components/PartnerI18n'
 import PartnerTableToolbar from '../../../components/ui/PartnerTableToolbar'
+import Pagination from '../../../components/ui/Pagination'
 import SortHeader, { ariaSortOf } from '../../../components/ui/SortHeader'
 import { sortRows } from '../../../lib/table-sort'
 import { useTableSort } from '../../../lib/use-table-sort'
@@ -28,35 +28,29 @@ function PartnerEventRekapPage() {
   const t = usePartnerT()
   const rc = t.recap
   const statusLabel = rc.status[status]
-  const [filter, setFilter] = useState<string>('')
   const { data, error, isLoading } = useQuery({
-    queryKey: ['partner-event-picklist', id, filter, status],
+    queryKey: ['partner-event-picklist', id, status],
     queryFn: () =>
-      getPartnerEventPicklist({
-        data: {
-          calendarEventId: id,
-          ruleFilter: filter === '' ? null : filter,
-          status,
-        },
-      }),
+      getPartnerEventPicklist({ data: { calendarEventId: id, status } }),
   })
 
-  const totalPcs = data?.rows.reduce((sum, r) => sum + r.total, 0) ?? 0
+  const totalPcs = data?.rows.reduce((sum, r) => sum + r.requested, 0) ?? 0
 
   const [search, setSearch] = useState('')
   const rekapRows = (data?.rows ?? []).filter((row) =>
     row.productName.toLowerCase().includes(search.trim().toLowerCase()),
   )
   const rekapSort = useTableSort<
-    'productName' | 'variation' | 'size' | 'source' | 'total'
+    'productName' | 'variation' | 'size' | 'requested' | 'provided' | 'jastipers'
   >()
   const rekapPager = useClientPager(
     sortRows(rekapRows, rekapSort.sort, {
       productName: (r) => r.productName,
       variation: (r) => r.variation,
       size: (r) => r.size,
-      source: (r) => (r.ruleName ? rc.bundle(r.ruleName) : rc.single),
-      total: (r) => r.total,
+      requested: (r) => r.requested,
+      provided: (r) => r.provided,
+      jastipers: (r) => r.jastipers.length,
     }),
   )
 
@@ -85,20 +79,6 @@ function PartnerEventRekapPage() {
         </Link>
       </header>
 
-      <UnderlineTabs
-        ariaLabel={rc.filterLabel}
-        items={[
-          { key: '', label: rc.all },
-          { key: 'satuan', label: rc.singleItems },
-          ...(data?.rules ?? []).map((r) => ({
-            key: r.id,
-            label: rc.bundle(r.name),
-          })),
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
-
       {error && (
         <div className="app-card p-4 text-sm" style={{ color: 'var(--app-danger)' }}>
           {rc.loadFailed}
@@ -121,7 +101,6 @@ function PartnerEventRekapPage() {
             rekapPager.resetPage()
           }}
           placeholder={rc.searchProduct}
-          pager={rekapPager.pager}
         />
         {rekapRows.length === 0 && (
           <p className="py-6 text-center text-sm" style={{ color: 'var(--app-text-soft)' }}>
@@ -131,7 +110,7 @@ function PartnerEventRekapPage() {
         <div className="flex flex-col gap-3 lg:hidden">
           {rekapPager.paged.map((row) => (
             <article
-              key={`m-${row.ruleId ?? 'satuan'}|${row.productName}|${row.size ?? ''}|${row.variation ?? ''}`}
+              key={`m-${row.productName}|${row.size ?? ''}|${row.variation ?? ''}`}
               className="app-card flex flex-col gap-2 p-4"
             >
               <div className="flex items-start justify-between gap-3">
@@ -141,17 +120,19 @@ function PartnerEventRekapPage() {
                     {[row.variation, row.size].filter(Boolean).join(' · ') || rc.standard}
                   </p>
                 </div>
-                <span className="pm-num shrink-0 text-base font-bold" style={{ color: 'var(--app-accent)' }}>
-                  {row.total}
+                <span className="app-badge shrink-0" title={row.jastipers.join(', ')}>
+                  {rc.jastiperCount(row.jastipers.length)}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="app-badge">{row.ruleName ? rc.bundle(row.ruleName) : rc.single}</span>
-                {row.byJastiper.map((j) => (
-                  <span key={j.brandName} className="pm-chip" style={{ padding: '4px 10px', fontSize: 11 }}>
-                    {j.brandName} · {j.qty}
-                  </span>
-                ))}
+              <div className="flex gap-4 text-xs" style={{ color: 'var(--app-text-soft)' }}>
+                <span>
+                  {rc.requestedShort}{' '}
+                  <span className="pm-num text-sm font-bold" style={{ color: 'var(--app-text)' }}>{row.requested}</span>
+                </span>
+                <span>
+                  {rc.providedShort}{' '}
+                  <span className="pm-num text-sm font-bold" style={{ color: 'var(--app-accent)' }}>{row.provided}</span>
+                </span>
               </div>
             </article>
           ))}
@@ -166,15 +147,15 @@ function PartnerEventRekapPage() {
                     [rc.colProduct, 'productName'],
                     [rc.colVariation, 'variation'],
                     [rc.colSize, 'size'],
-                    [rc.colSource, 'source'],
-                    [rc.colQty, 'total'],
-                    [rc.colPerJastiper, undefined],
+                    [rc.colRequested, 'requested'],
+                    [rc.colProvided, 'provided'],
+                    [rc.colJastipers, 'jastipers'],
                   ] as const
                 ).map(([h, key]) => (
                   <th
                     key={h}
                     aria-sort={key ? ariaSortOf(rekapSort.sort, key) : undefined}
-                    className={`px-4 py-3 text-left text-[11px] font-semibold ${key === 'total' ? 'text-right' : ''}`}
+                    className={`px-4 py-3 text-left text-[11px] font-semibold ${key === 'requested' || key === 'provided' || key === 'jastipers' ? 'text-right' : ''}`}
                     style={{ color: 'var(--app-text-soft)' }}
                   >
                     <SortHeader
@@ -185,7 +166,7 @@ function PartnerEventRekapPage() {
                         rekapSort.toggle(k)
                         rekapPager.resetPage()
                       }}
-                      align={key === 'total' ? 'right' : 'left'}
+                      align={key === 'requested' || key === 'provided' || key === 'jastipers' ? 'right' : 'left'}
                     />
                   </th>
                 ))}
@@ -194,33 +175,28 @@ function PartnerEventRekapPage() {
             <tbody>
               {rekapPager.paged.map((row) => (
                 <tr
-                  key={`${row.ruleId ?? 'satuan'}|${row.productName}|${row.size ?? ''}|${row.variation ?? ''}`}
+                  key={`${row.productName}|${row.size ?? ''}|${row.variation ?? ''}`}
                   className="border-t"
                   style={{ borderColor: 'var(--app-border)' }}
                 >
                   <td className="px-4 py-3 font-bold">{row.productName}</td>
                   <td className="px-4 py-3">{row.variation ?? '-'}</td>
                   <td className="px-4 py-3">{row.size ?? '-'}</td>
-                  <td className="px-4 py-3">
-                    <span className="app-badge">{row.ruleName ? rc.bundle(row.ruleName) : rc.single}</span>
+                  <td className="pm-num px-4 py-3 text-right text-sm font-bold">
+                    {row.requested}
                   </td>
                   <td className="pm-num px-4 py-3 text-right text-sm font-bold" style={{ color: 'var(--app-accent)' }}>
-                    {row.total}
+                    {row.provided}
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {row.byJastiper.map((j) => (
-                        <span key={j.brandName} className="pm-chip" style={{ padding: '4px 10px', fontSize: 11 }}>
-                          {j.brandName} · {j.qty}
-                        </span>
-                      ))}
-                    </div>
+                  <td className="pm-num px-4 py-3 text-right text-sm" title={row.jastipers.join(', ')}>
+                    {row.jastipers.length}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <Pagination {...rekapPager.pager} />
         </>
       )}
     </main>

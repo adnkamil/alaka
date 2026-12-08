@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import {
   eventSubmissions,
   events,
+  invoiceLineItems,
   invoiceLines,
   invoiceSubmissions,
   invoices,
@@ -25,6 +26,9 @@ import {
   submitInvoiceState,
   validateInvoiceSelection,
 } from './invoice-rules'
+import { itemPriceRows } from './invoice-item-prices'
+import { loadSubmissionPricing } from './submission-pricing-queries'
+import type { ItemPriceRow } from './invoice-item-prices'
 import { formatRupiah } from './partner-product-rules'
 import { loadSubmitBilling } from './submit-billing'
 import type { InvoiceStatus } from './invoice-rules'
@@ -92,6 +96,42 @@ export async function loadInvoicedAmountBySubmission(
   return result
 }
 
+/**
+ * Snapshot harga per barang dari tagihan aktif tiap submit. Submit yang
+ * tagihannya dibuat sebelum snapshot ini ada tidak punya baris.
+ */
+export async function loadInvoicedItemPrices(
+  tx: OrderTx,
+  active: Map<string, { id: string }>,
+): Promise<Array<ItemPriceRow>> {
+  const invoiceIds = [...new Set([...active.values()].map((v) => v.id))]
+  if (invoiceIds.length === 0) return []
+  const rows = await tx
+    .select({
+      invoiceId: invoiceLineItems.invoiceId,
+      submissionId: invoiceLineItems.submissionId,
+      itemId: invoiceLineItems.itemId,
+      kind: invoiceLineItems.kind,
+      qty: invoiceLineItems.qty,
+      unitPrice: invoiceLineItems.unitPrice,
+      ruleName: invoiceLineItems.ruleName,
+      bundlePcs: invoiceLineItems.bundlePcs,
+    })
+    .from(invoiceLineItems)
+    .where(inArray(invoiceLineItems.invoiceId, invoiceIds))
+  return rows
+    .filter((r) => active.get(r.submissionId)?.id === r.invoiceId)
+    .map((r) => ({
+      itemId: r.itemId,
+      submissionId: r.submissionId,
+      kind: r.kind === 'paket' ? ('paket' as const) : ('satuan' as const),
+      qty: r.qty,
+      unitPrice: Number(r.unitPrice),
+      ruleName: r.ruleName,
+      bundlePcs: r.bundlePcs,
+    }))
+}
+
 /** True kalau submit ada di tagihan aktif. Barangnya tidak boleh berubah. */
 export async function isSubmissionInvoiced(
   tx: OrderTx,
@@ -121,8 +161,7 @@ export async function invoicedSubmissionIds(
 /**
  * Muat, validasi, dan hitung satu tagihan: pilihan submit dicek, semua pcs
  * disetujui dijadikan paket menurut aturan partner, lalu total dihitung.
- * Dipakai pembuatan tagihan dan pratinjaunya supaya angkanya sama. Melempar
- * Error kalau pilihan tidak valid.
+ * Melempar Error kalau pilihan tidak valid.
  */
 async function planInvoice(
   tx: OrderTx,
@@ -133,36 +172,38 @@ async function planInvoice(
     /** "Tagih apa adanya": isi paket yang ditolak dan belum diputuskan dianggap tidak diganti. */
     waiveBlocking?: boolean
   },
-  lock: boolean,
 ) {
   const requestedIds = [...new Set(input.submissionIds)]
-  // Saat membuat tagihan, submit dikunci supaya dua tagihan bersamaan tidak
-  // memakai submit yang sama. Pratinjau tidak mengunci apa pun.
-  const subsQuery = tx
-    .select({
-      id: eventSubmissions.id,
-      submitNo: eventSubmissions.submitNo,
-      checkedAt: eventSubmissions.stockCheckedAt,
-      eventId: events.id,
-      brandId: events.brandId,
-    })
-    .from(eventSubmissions)
-    .innerJoin(events, eq(events.id, eventSubmissions.eventId))
-    .where(
-      and(
-        inArray(eventSubmissions.id, requestedIds),
-        eq(events.calendarEventId, input.calendarEventId),
-      ),
-    )
+  // Submit dikunci supaya dua tagihan bersamaan tidak memakai submit yang sama.
   const subs = requestedIds.length
-    ? lock
-      ? await subsQuery.for('update', { of: eventSubmissions })
-      : await subsQuery
+    ? await tx
+        .select({
+          id: eventSubmissions.id,
+          submitNo: eventSubmissions.submitNo,
+          checkedAt: eventSubmissions.stockCheckedAt,
+          eventId: events.id,
+          brandId: events.brandId,
+        })
+        .from(eventSubmissions)
+        .innerJoin(events, eq(events.id, eventSubmissions.eventId))
+        .where(
+          and(
+            inArray(eventSubmissions.id, requestedIds),
+            eq(events.calendarEventId, input.calendarEventId),
+          ),
+        )
+        .for('update', { of: eventSubmissions })
     : []
 
   const foundIds = subs.map((s) => s.id)
   const active = await loadActiveInvoiceBySubmission(tx, foundIds)
-  const { bySubmission, poolable } = await loadSubmitBilling(tx, foundIds)
+  // Harga dan aturan paket yang dibekukan saat submit, bukan harga terbaru.
+  const pricing = await loadSubmissionPricing(tx, foundIds, input.partnerId)
+  const { bySubmission, poolable } = await loadSubmitBilling(
+    tx,
+    foundIds,
+    pricing,
+  )
   // Submit yang dibuka lagi karena ada pengganti belum dicek, dan isi paket
   // yang ditolak belum diputuskan jastiper, sama-sama menahan tagihan.
   const { groups, holes } = await analyzeSubmits(
@@ -192,11 +233,15 @@ async function planInvoice(
   // paket menurut aturan partner, tanpa melihat bentuk pesanan customer.
   // Submit lain tidak ikut, jadi nominal satu submit tidak berubah karena
   // submit lain ikut atau tidak ikut ditagih.
-  const { bySubmission: billing, bundleCount } = await poolInvoiceBilling(tx, {
+  const {
+    bySubmission: billing,
+    bundles,
+  } = await poolInvoiceBilling(tx, {
     partnerId: input.partnerId,
     bySubmission,
     poolable,
     groupOf: (id) => id,
+    pricing,
   })
 
   const totalAmount = subs.reduce(
@@ -204,10 +249,6 @@ async function planInvoice(
     0,
   )
   const totalPcs = subs.reduce((s, x) => s + (billing.get(x.id)?.approved ?? 0), 0)
-  const rawAmount = subs.reduce(
-    (s, x) => s + (bySubmission.get(x.id)?.approvedAmount ?? 0),
-    0,
-  )
 
   // Isi paket yang ditolak dan belum diputuskan. Hanya ada kalau
   // `waiveBlocking` (kalau tidak, validasi di atas sudah menolak).
@@ -219,92 +260,10 @@ async function planInvoice(
   return {
     subs,
     billing,
+    bundles,
     totalAmount,
     totalPcs,
-    rawAmount,
-    bundleCount,
     blockingHoles,
-  }
-}
-
-
-export type InvoicePreviewLine = {
-  kind: 'satuan' | 'paket'
-  label: string
-  qty: number
-  unitPrice: number
-  amount: number
-  /** Alasan baris satuan tidak jadi paket (mis. "Kurang 1 pcs lagi untuk ..."). */
-  note?: string
-}
-
-/** Jumlahkan baris dengan jenis, nama, dan harga yang sama. */
-function mergePreviewLines(
-  lines: Array<InvoicePreviewLine>,
-): Array<InvoicePreviewLine> {
-  const merged = new Map<string, InvoicePreviewLine>()
-  for (const l of lines) {
-    const key = `${l.kind}\u0000${l.label}\u0000${l.unitPrice}\u0000${l.note ?? ''}`
-    const cur = merged.get(key)
-    if (cur) {
-      cur.qty += l.qty
-      cur.amount += l.amount
-    } else {
-      merged.set(key, { ...l })
-    }
-  }
-  return [...merged.values()].sort(
-    (a, b) => Number(a.kind === 'paket') - Number(b.kind === 'paket'),
-  )
-}
-
-export type InvoicePreviewResult =
-  | {
-      ok: true
-      submitCount: number
-      totalPcs: number
-      /** Total kalau semua pcs ditagih satuan. */
-      rawAmount: number
-      /** Total tagihan setelah pcs dijadikan paket. */
-      totalAmount: number
-      /** Selisih `rawAmount` dan `totalAmount`. */
-      saving: number
-      /** Jumlah paket di tagihan. */
-      bundleCount: number
-      /** Rincian tagihan: baris yang sama dari semua submit dijumlahkan. */
-      lines: Array<InvoicePreviewLine>
-    }
-  | { ok: false; error: string }
-
-/** Hitung tagihan tanpa membuatnya. Tidak mengunci dan tidak menulis. */
-export async function previewInvoiceTx(
-  tx: OrderTx,
-  input: {
-    partnerId: string
-    calendarEventId: string
-    submissionIds: Array<string>
-    waiveBlocking?: boolean
-  },
-): Promise<InvoicePreviewResult> {
-  try {
-    const plan = await planInvoice(tx, input, false)
-    return {
-      ok: true,
-      submitCount: plan.subs.length,
-      totalPcs: plan.totalPcs,
-      rawAmount: plan.rawAmount,
-      totalAmount: plan.totalAmount,
-      saving: plan.rawAmount - plan.totalAmount,
-      bundleCount: plan.bundleCount,
-      lines: mergePreviewLines(
-        plan.subs.flatMap((x) => plan.billing.get(x.id)?.lines ?? []),
-      ),
-    }
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Tagihan tidak valid.',
-    }
   }
 }
 
@@ -336,8 +295,8 @@ export async function createInvoiceTx(
     throw new Error(BANK_REQUIRED_MESSAGE)
   }
 
-  const { subs, billing, totalAmount, totalPcs, blockingHoles } =
-    await planInvoice(tx, input, true)
+  const { subs, billing, bundles, totalAmount, totalPcs, blockingHoles } =
+    await planInvoice(tx, input)
   const first = subs[0]
 
   // Barang yang ditolak dan belum diputuskan dicatat tidak diganti, supaya
@@ -380,6 +339,23 @@ export async function createInvoiceTx(
         qty: l.qty,
         unitPrice: l.unitPrice.toFixed(2),
         amount: l.amount.toFixed(2),
+      })),
+    )
+  }
+  // Harga per barang, supaya halaman cek bisa menampilkan harga yang ditagih
+  // walau harga katalog atau aturan paket berubah sesudahnya.
+  const itemRows = itemPriceRows(lines, bundles)
+  for (const part of chunk(itemRows, 500)) {
+    await tx.insert(invoiceLineItems).values(
+      part.map((r) => ({
+        invoiceId: invoice.id,
+        submissionId: r.submissionId,
+        itemId: r.itemId,
+        kind: r.kind,
+        qty: r.qty,
+        unitPrice: r.unitPrice.toFixed(2),
+        ruleName: r.ruleName,
+        bundlePcs: r.bundlePcs,
       })),
     )
   }

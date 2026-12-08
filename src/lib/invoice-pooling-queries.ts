@@ -21,6 +21,7 @@ import type {
 } from './partner-invoice-pooling'
 import type { OrderTx } from './order-status-queries'
 import type { PoolableSingle, SubmitBilling } from './submit-billing'
+import type { SubmissionPricingSource } from './submission-pricing-queries'
 
 export type PooledInvoiceBilling = {
   bySubmission: Map<string, SubmitBilling>
@@ -96,9 +97,15 @@ export async function poolInvoiceBilling(
     bySubmission: Map<string, SubmitBilling>
     poolable: Array<PoolableSingle>
     groupOf?: (submissionId: string) => string
+    /**
+     * Aturan dan varian yang dibekukan per submit. Kelompok yang kuncinya id
+     * submit di sini memakai aturan itu; selainnya memakai aturan terbaru.
+     */
+    pricing?: Map<string, SubmissionPricingSource>
   },
 ): Promise<PooledInvoiceBilling> {
-  const { partnerId, bySubmission, poolable, groupOf = () => '' } = input
+  const { partnerId, bySubmission, poolable, groupOf = () => '', pricing } =
+    input
   const unchanged: PooledInvoiceBilling = {
     bySubmission,
     bundleCount: 0,
@@ -108,18 +115,19 @@ export async function poolInvoiceBilling(
   // Satu pcs saja tidak mungkin jadi paket.
   if (poolable.reduce((sum, s) => sum + s.qty, 0) < 2) return unchanged
 
-  const rules = await loadActiveRules(tx, partnerId)
-  if (rules.length === 0) return unchanged
-
+  const needsLive = poolable.some((s) => !pricing?.get(groupOf(s.submissionId)))
+  const liveRules = needsLive ? await loadActiveRules(tx, partnerId) : []
+  const rulesOf = (key: string) => pricing?.get(key)?.rules ?? liveRules
   const variants = await loadVariantInfo(
     tx,
     poolable.map((s) => s.variantId),
   )
   const groups = new Map<string, Array<PoolSingle>>()
   for (const s of poolable) {
-    const info = variants.get(s.variantId)
-    if (!info) continue
     const key = groupOf(s.submissionId)
+    const info =
+      pricing?.get(key)?.variants.get(s.variantId) ?? variants.get(s.variantId)
+    if (!info) continue
     const group = groups.get(key) ?? []
     group.push({
       itemId: s.itemId,
@@ -140,7 +148,9 @@ export async function poolInvoiceBilling(
     saving: 0,
     notes: new Map(),
   }
-  for (const singles of groups.values()) {
+  for (const [key, singles] of groups) {
+    const rules = rulesOf(key)
+    if (rules.length === 0) continue
     const part = poolSinglesIntoBundles(singles, rules)
     pool.bundles.push(...part.bundles)
     for (const [id, qty] of part.consumed) pool.consumed.set(id, qty)

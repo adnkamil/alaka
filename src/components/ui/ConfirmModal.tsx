@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { useBackToClose } from '../../lib/back-to-close'
 import { useUiText } from './ui-text'
@@ -6,7 +6,7 @@ import { useUiText } from './ui-text'
 interface ConfirmModalProps {
   open: boolean
   title: string
-  content?: string
+  content?: ReactNode
   okText?: string
   cancelText?: string
   danger?: boolean
@@ -98,12 +98,12 @@ export default function ConfirmModal({
           <div className="flex-1 pr-4">
             <h3 className="text-base font-bold leading-tight">{title}</h3>
             {content && (
-              <p
+              <div
                 className="mt-1.5 text-xs leading-relaxed"
                 style={{ color: 'var(--app-text-soft)' }}
               >
                 {content}
-              </p>
+              </div>
             )}
           </div>
         </div>

@@ -1162,6 +1162,15 @@ select.pa-select {
 .inv-c-money { width: 110px; text-align: right !important; white-space: nowrap; }
 .inv-bundle { list-style: none; padding: 4px 0 0 12px; border-left: 2px solid var(--inv-line); margin-top: 4px; }
 .inv-bundle li { padding: 2px 0; }
+/* Tagihan bergaya spreadsheet: garis di semua sel, Submit dan Jumlah paket digabung. */
+.inv-table--grid th,
+.inv-table--grid td { border: 1px solid var(--inv-line); vertical-align: middle; }
+.inv-table--grid .inv-c-money { white-space: normal; }
+.inv-table--grid .inv-c-money .inv-strong { white-space: nowrap; }
+.inv-table--grid .inv-sub { font-size: 10px; }
+.inv-c-submit { width: 64px; text-align: center !important; }
+.inv-c-size { width: 64px; }
+.inv-bold { font-weight: 700; }
 .inv-summary {
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: 24px; margin-top: 18px; break-inside: avoid;

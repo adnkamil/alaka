@@ -7,6 +7,8 @@ import { submitInvoiceState } from './invoice-rules'
 import type { InvoiceStatus, SubmitInvoiceState } from './invoice-rules'
 import { compareCheckQueue } from './submit-replacement'
 import type { SlotStatus } from './event-slot'
+import { itemPriceRows, itemPricesOf } from './invoice-item-prices'
+import type { ItemPrices } from './invoice-item-prices'
 
 export type PartnerSubmitRow = {
   submissionId: string
@@ -50,27 +52,29 @@ export type PartnerSubmitRow = {
   invoice: { id: string; number: number; status: InvoiceStatus } | null
   /** Posisi submit di alur tagihan. */
   invoiceState: SubmitInvoiceState
-}
-
-/** Pcs satu barang yang masuk satu paket saat ditagih. */
-export type ItemPaketUse = {
-  ruleName: string
-  /** Harga satu paket menurut aturan. */
-  bundlePrice: number
-  /** Jumlah pcs dalam satu paket menurut aturan. */
-  bundlePcs: number
-  /** Pcs barang ini di dalam paket jenis tersebut. */
-  qty: number
+  /**
+   * Asal harga per barang di `itemPrices`: `tagihan` = snapshot tagihan aktif,
+   * `perkiraan` = hasil pemaketan submit ini dengan harga saat ini, null =
+   * tagihan lama yang belum punya snapshot per barang.
+   */
+  priceSource: 'tagihan' | 'perkiraan' | null
+  /**
+   * Harga submit, sama persis dengan yang dilihat jastiper di halaman
+   * submitnya (`loadSubmitPrices`). Sudah ditagih: angka tagihan. Belum: pcs
+   * disetujui + menunggu dicek, dipaketkan dengan harga yang dibekukan saat
+   * submit. Null = harga tidak diketahui.
+   */
+  submitPrice: { amount: number; source: 'tagihan' | 'perkiraan' } | null
 }
 
 export type PartnerSubmitList = {
   rows: Array<PartnerSubmitRow>
   /**
-   * Barang (id barang satuan atau isi paket) -> paket tempat pcs-nya masuk, untuk
-   * submit yang belum ditagih. Sisa pcs ditagih satuan. Submit yang sudah
-   * ditagih tidak ada di sini.
+   * Harga per barang (id barang satuan atau isi paket): paket tempat pcs-nya
+   * masuk dan harga satuan sisanya. Submit yang sudah ditagih memakai snapshot
+   * tagihannya; submit lain hasil pemaketan dengan harga saat ini.
    */
-  itemPaket: Record<string, Array<ItemPaketUse>>
+  itemPrices: ItemPrices
   /**
    * Total tagihan per jastiper (brandId): submit yang sudah ditagih memakai
    * angka di tagihannya, submit lain memakai hasil pemaketan submitnya sendiri.
@@ -103,9 +107,16 @@ export const getPartnerSubmitList = createServerFn({ method: 'GET' })
     const { listSlotQueue } = await import('./event-slot-queries')
     const { loadSubmitBilling } = await import('./submit-billing')
     const { analyzeSubmits } = await import('./submit-replacement-groups')
+    const { loadSubmissionPricing } = await import(
+      './submission-pricing-queries'
+    )
+    const { loadSubmitPrices } = await import('./submit-detail-pricing')
     const { poolInvoiceBilling } = await import('./invoice-pooling-queries')
-    const { loadActiveInvoiceBySubmission, loadInvoicedAmountBySubmission } =
-      await import('./invoice-queries')
+    const {
+      loadActiveInvoiceBySubmission,
+      loadInvoicedAmountBySubmission,
+      loadInvoicedItemPrices,
+    } = await import('./invoice-queries')
     const { eventSubmissions, events, brands } = schema
 
     const subs = await db
@@ -166,11 +177,21 @@ export const getPartnerSubmitList = createServerFn({ method: 'GET' })
 
     const subIds = subs.map((s) => s.submissionId)
     const brandBySub = new Map(subs.map((s) => [s.submissionId, s.brandId]))
-    const { billing, invoices, invoicedAmount, brandTotals, itemPaket, analysis } =
-      await db.transaction(async (tx) => {
+    const {
+      billing,
+      invoices,
+      invoicedAmount,
+      brandTotals,
+      itemPrices,
+      snapshotSubs,
+      analysis,
+      submitPrices,
+    } = await db.transaction(async (tx) => {
         const active = await loadActiveInvoiceBySubmission(tx, subIds)
         const snapshot = await loadInvoicedAmountBySubmission(tx, active)
-        const raw = await loadSubmitBilling(tx, subIds)
+        const invoicedItems = await loadInvoicedItemPrices(tx, active)
+        const pricing = await loadSubmissionPricing(tx, subIds, partner.id)
+        const raw = await loadSubmitBilling(tx, subIds, pricing)
         // Satu hitungan saja: pcs yang belum ditagih dipaketkan per submit,
         // jadi nominal satu submit tidak bergantung pada submit lain.
         const analysis = await analyzeSubmits(
@@ -186,6 +207,7 @@ export const getPartnerSubmitList = createServerFn({ method: 'GET' })
           bySubmission: raw.bySubmission,
           poolable: open,
           groupOf: (id) => id,
+          pricing,
         })
         const totals: Record<string, number> = {}
         for (const id of subIds) {
@@ -195,33 +217,24 @@ export const getPartnerSubmitList = createServerFn({ method: 'GET' })
             : (pooled.bySubmission.get(id)?.approvedAmount ?? 0)
           totals[brandId] = (totals[brandId] ?? 0) + amount
         }
-        const itemPaket: Record<string, Array<ItemPaketUse>> = {}
-        for (const bundle of pooled.bundles) {
-          const bundlePcs = bundle.parts.reduce((n, p) => n + p.qty, 0)
-          for (const part of bundle.parts) {
-            const uses = (itemPaket[part.itemId] ??= [])
-            const same = uses.find(
-              (u) =>
-                u.ruleName === bundle.ruleName &&
-                u.bundlePrice === bundle.bundlePrice,
-            )
-            if (same) same.qty += part.qty
-            else
-              uses.push({
-                ruleName: bundle.ruleName,
-                bundlePrice: bundle.bundlePrice,
-                bundlePcs,
-                qty: part.qty,
-              })
-          }
-        }
+        // Submit sudah ditagih: harga dari snapshot tagihannya. Submit lain:
+        // hasil pemaketannya sendiri dengan harga saat ini.
+        const openLines = subIds
+          .filter((id) => !active.has(id))
+          .flatMap((id) => pooled.bySubmission.get(id)?.lines ?? [])
+        const itemPrices = itemPricesOf([
+          ...invoicedItems,
+          ...itemPriceRows(openLines, pooled.bundles),
+        ])
         return {
-          itemPaket,
+          itemPrices,
+          snapshotSubs: new Set(invoicedItems.map((r) => r.submissionId)),
           billing: pooled.bySubmission,
           invoices: active,
           invoicedAmount: snapshot,
           brandTotals: totals,
           analysis,
+          submitPrices: await loadSubmitPrices(tx, subIds, partner.id),
         }
       })
 
@@ -263,10 +276,19 @@ export const getPartnerSubmitList = createServerFn({ method: 'GET' })
           approvedAmount,
           awaitingDecision: groupState === 'menunggu_keputusan',
         }),
+        priceSource: !invoice
+          ? 'perkiraan'
+          : snapshotSubs.has(s.submissionId)
+            ? 'tagihan'
+            : null,
+        submitPrice: (() => {
+          const p = submitPrices.get(s.submissionId)
+          return p ? { amount: p.amount, source: p.source } : null
+        })(),
       }
     })
 
-    if (data.brandId) return { rows, itemPaket, brandTotals, notSubmitted: [] }
+    if (data.brandId) return { rows, itemPrices, brandTotals, notSubmitted: [] }
 
     const queue = await db.transaction((tx) =>
       listSlotQueue(tx, data.calendarEventId, new Date()),
@@ -279,5 +301,5 @@ export const getPartnerSubmitList = createServerFn({ method: 'GET' })
         status: q.status,
       }))
 
-    return { rows, itemPaket, brandTotals, notSubmitted }
+    return { rows, itemPrices, brandTotals, notSubmitted }
   })

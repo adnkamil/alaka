@@ -18,6 +18,7 @@ import {
 } from '../lib/partner-variant-functions'
 import { getAutoStockCheckActive } from '../lib/stock-check-functions'
 import PartnerTableToolbar from './ui/PartnerTableToolbar'
+import Pagination from './ui/Pagination'
 import { useClientPager } from '../lib/use-client-pager'
 import { usePartnerI18n, usePartnerT } from './PartnerI18n'
 
@@ -482,7 +483,6 @@ export default function PartnerVariantEditor({
                 rowPager.resetPage()
               }}
               placeholder={v.searchVariation}
-              pager={rowPager.pager}
             />
             <div
               className="overflow-x-auto rounded-2xl border"
@@ -585,6 +585,7 @@ export default function PartnerVariantEditor({
                 </tbody>
               </table>
             </div>
+            <Pagination {...rowPager.pager} />
           </>
         )}
 

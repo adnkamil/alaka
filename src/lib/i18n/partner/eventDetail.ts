@@ -11,34 +11,21 @@ const en = {
   replacementTitle:
     'The jastiper replaced rejected items. Only the replacements need checking, and this submission is checked before the regular queue.',
   replacementTag: 'Has replacement items',
-  previewItem: 'Item',
-  previewQty: 'Qty',
-  previewPrice: 'Price',
-  previewSubtotal: 'Subtotal',
-  previewBundles: 'Bundles',
-  previewSingles: 'Single items',
-  previewSaving: 'Bundle savings',
-  previewTotal: 'Total',
   viewInvoice: 'View invoice',
   notSubmitted: (count: number) => `${count} jastipers have not submitted`,
   noName: 'Unnamed',
   invoiceSent: 'Invoice sent to the jastiper',
   invoiceSendFailed: 'Could not send the invoice',
   statusChangeFailed: 'Could not change the event status',
-  barSummary: (submits: number, pcs: number) =>
-    `${submits} submissions · ${pcs} pcs · `,
-  unitPriceTitle: 'Total if all pcs were invoiced at the single-item price',
-  unitPrice: 'single-item price',
-  bundleNoteStart: (count: number) =>
-    `${count} bundles by the bundle rules, counted from all of this jastiper’s pcs in this invoice`,
-  bundleNoteSaving: (amount: string) => `, saving ${amount}`,
-  breakdown: (lines: number) => `Invoice breakdown (${lines} lines)`,
-  waiveWarning: (submits: string) =>
-    `Submission #${submits} is still waiting for the jastiper’s decision on rejected bundle contents. If the invoice is sent, those items are treated as not replaced (invoiced as is).`,
-  bankMissingStart: 'Fill in your payment account on the ',
-  bankMissingLink: 'Profile page',
-  bankMissingEnd: ' before invoicing jastipers.',
-  selectAllOfJastiper: 'Select all submissions from this jastiper',
+  selectAllOfJastiper: 'All submissions from this jastiper',
+  bill: 'Invoice',
+  allAwaitingTitle:
+    'Every selected jastiper still has a submission waiting for their decision. Invoice them one at a time.',
+  invoicesSent: (count: number) => `${count} invoices sent to jastipers`,
+  invoicesPartial: (sent: number, failed: string) =>
+    `${sent} invoices sent. Failed: ${failed}`,
+  bankMissingTitle: 'Fill in your payment account on the Profile page before invoicing jastipers.',
+  fillBankFirst: 'Fill in payment account',
   sendInvoice: 'Send invoice',
   orderRecap: 'Order Recap',
   eventAnalysis: 'Event Analysis',
@@ -58,11 +45,19 @@ const en = {
   inactive: 'inactive',
   stock: 'stock',
   soldOutCount: (count: number) => `${count} sold out`,
-  noJastiper: 'No jastipers have joined this event yet.',
   searchJastiper: 'Search jastiper name',
   noneSubmitted: 'No jastipers have submitted yet.',
   noJastiperMatch: 'No matching jastipers.',
-  oneInvoiceOneJastiper: 'One invoice per jastiper',
+  noJastiperTitle: 'No jastipers yet',
+  noJastiperBody:
+    'Jastipers who join this event from their calendar will show up here, along with their submissions and invoices.',
+  noJastiperNeedsProducts:
+    'Add products first. Jastipers can only order what you have picked for this event.',
+  noProductsTitle: 'This event has no products yet',
+  noProductsBody:
+    'Jastipers can join, but they have nothing to order. Pick the products available at this event.',
+  addProducts: 'Add products',
+  selectAllVisible: 'Select all',
   selectSubmission: (submitNo: number, brand: string) =>
     `Select submission #${submitNo} ${brand}`,
   submittedAt: (time: string) => `Submitted ${time}`,
@@ -87,7 +82,7 @@ const en = {
   colQueue: 'Queue',
   colSubmitNo: 'Submission no.',
   colPcs: 'Pcs',
-  colRejected: 'Pcs rejected',
+  colSubmitPrice: 'Submission price',
   colStatus: 'Status',
   colJoinedAt: 'Joined on',
   colWhatsapp: 'WhatsApp no.',
@@ -99,23 +94,21 @@ const en = {
     'The event disappears from the jastiper calendar right away. Data from jastipers who joined is kept, and the event can be reopened at any time.',
   sendConfirmTitle: (brand: string | null) =>
     `Send the invoice to ${brand ?? 'the jastiper'}?`,
-  sendConfirmBody: (p: {
-    submits: number
-    pcs: number
-    amount: string
-    bundles: number
-    saving: string | null
-    waiveSubmits: string | null
-  }) =>
-    `${p.submits} submissions · ${p.pcs} pcs · ${p.amount}${
-      p.bundles > 0
-        ? ` (including ${p.bundles} bundles${p.saving ? `, saving ${p.saving}` : ''})`
-        : ''
-    }. The jastiper will be notified. Items in these submissions cannot be cancelled while the invoice is active.${
-      p.waiveSubmits
-        ? ` Submission #${p.waiveSubmits} is still waiting for the jastiper’s decision on rejected bundle contents. By sending this invoice, those items are treated as not replaced and the jastiper can no longer send replacements.`
-        : ''
-    }`,
+  confirmSubmits: 'Submissions',
+  confirmPcs: 'Pcs',
+  confirmTotal: 'Total invoice',
+  confirmRowSummary: (submits: number, pcs: number) =>
+    `${submits} ${submits === 1 ? 'submission' : 'submissions'} · ${pcs} pcs`,
+  sendConfirmTitleMany: (count: number) => `Send ${count} invoices?`,
+  sendMany: (count: number) => `Send ${count} invoices`,
+  sendingProgress: (current: number, total: number) =>
+    `Sending ${current} of ${total}...`,
+  sendSkipped: (names: string) =>
+    `Skipped: ${names}. They still have a submission waiting for the jastiper’s decision; invoice them one at a time.`,
+  sendConfirmNote:
+    'The jastiper will be notified. Items in these submissions cannot be cancelled while the invoice is active.',
+  sendConfirmWaive: (submits: string) =>
+    `Submission #${submits} is still waiting for the jastiper’s decision on rejected bundle contents. By sending this invoice, those items are treated as not replaced and the jastiper can no longer send replacements.`,
   sending: 'Sending...',
   revenue: {
     totalBilled: 'Total invoiced',
@@ -163,33 +156,20 @@ const id: typeof en = {
   replacementTitle:
     'Jastiper mengganti barang yang ditolak. Hanya barang penggantinya yang perlu dicek, dan submit ini dicek lebih dulu dari antrean biasa.',
   replacementTag: 'Ada barang pengganti',
-  previewItem: 'Barang',
-  previewQty: 'Jumlah',
-  previewPrice: 'Harga',
-  previewSubtotal: 'Subtotal',
-  previewBundles: 'Paket',
-  previewSingles: 'Satuan',
-  previewSaving: 'Hemat paket',
-  previewTotal: 'Total',
   viewInvoice: 'Lihat tagihan',
   notSubmitted: (count) => `${count} jastiper belum submit`,
   noName: 'Tanpa nama',
   invoiceSent: 'Tagihan terkirim ke jastiper',
   invoiceSendFailed: 'Gagal mengirim tagihan',
   statusChangeFailed: 'Gagal mengubah status event',
-  barSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs · `,
-  unitPriceTitle: 'Total kalau semua pcs ditagih harga satuan',
-  unitPrice: 'harga satuan',
-  bundleNoteStart: (count) =>
-    `${count} paket menurut aturan paket, dihitung dari semua pcs jastiper di tagihan ini`,
-  bundleNoteSaving: (amount) => `, hemat ${amount}`,
-  breakdown: (lines) => `Rincian tagihan (${lines} baris)`,
-  waiveWarning: (submits) =>
-    `Submit ke-${submits} masih menunggu keputusan jastiper untuk isi paket yang ditolak. Kalau tagihan dikirim, barang itu dianggap tidak diganti (tagih apa adanya).`,
-  bankMissingStart: 'Isi rekening pembayaran di ',
-  bankMissingLink: 'halaman Profil',
-  bankMissingEnd: ' dulu sebelum menagih jastiper.',
-  selectAllOfJastiper: 'Pilih semua submit jastiper ini',
+  selectAllOfJastiper: 'Semua submit dari jastiper ini',
+  bill: 'Tagih',
+  allAwaitingTitle:
+    'Semua jastiper yang dipilih masih punya submit yang menunggu keputusan. Tagih mereka satu per satu.',
+  invoicesSent: (count) => `${count} tagihan terkirim ke jastiper`,
+  invoicesPartial: (sent, failed) => `${sent} tagihan terkirim. Gagal: ${failed}`,
+  bankMissingTitle: 'Isi rekening pembayaran di halaman Profil dulu sebelum menagih jastiper.',
+  fillBankFirst: 'Isi rekening dulu',
   sendInvoice: 'Kirim tagihan',
   orderRecap: 'Rekap Orderan',
   eventAnalysis: 'Analisa Event',
@@ -209,11 +189,19 @@ const id: typeof en = {
   inactive: 'tidak aktif',
   stock: 'stok',
   soldOutCount: (count) => `${count} habis`,
-  noJastiper: 'Belum ada jastiper yang ikut event ini.',
   searchJastiper: 'Cari nama jastiper',
   noneSubmitted: 'Belum ada jastiper yang submit.',
   noJastiperMatch: 'Tidak ada jastiper yang cocok.',
-  oneInvoiceOneJastiper: 'Satu tagihan untuk satu jastiper',
+  noJastiperTitle: 'Belum ada jastiper',
+  noJastiperBody:
+    'Jastiper yang ikut event ini dari kalender mereka akan muncul di sini, lengkap dengan submit dan tagihannya.',
+  noJastiperNeedsProducts:
+    'Tambahkan produk dulu. Jastiper hanya bisa pesan produk yang kamu pilih untuk event ini.',
+  noProductsTitle: 'Event ini belum punya produk',
+  noProductsBody:
+    'Jastiper tetap bisa ikut, tapi belum ada yang bisa dipesan. Pilih produk yang tersedia di event ini.',
+  addProducts: 'Tambah produk',
+  selectAllVisible: 'Pilih semua',
   selectSubmission: (submitNo, brand) => `Pilih Submit ke-${submitNo} ${brand}`,
   submittedAt: (time) => `Submit ${time}`,
   rejectedTitle: 'Barang ditolak partner (stok kurang atau habis).',
@@ -237,7 +225,7 @@ const id: typeof en = {
   colQueue: 'Urutan',
   colSubmitNo: 'Submit ke',
   colPcs: 'Pcs',
-  colRejected: 'Pcs ditolak',
+  colSubmitPrice: 'Harga submit',
   colStatus: 'Status',
   colJoinedAt: 'Tanggal ikut',
   colWhatsapp: 'No. WhatsApp',
@@ -248,16 +236,19 @@ const id: typeof en = {
   endConfirmBody:
     'Event langsung hilang dari kalender jastiper. Data jastiper yang sudah ikut tetap tersimpan, dan event bisa dibuka kembali kapan saja.',
   sendConfirmTitle: (brand) => `Kirim tagihan ke ${brand ?? 'jastiper'}?`,
-  sendConfirmBody: (p) =>
-    `${p.submits} submit · ${p.pcs} pcs · ${p.amount}${
-      p.bundles > 0
-        ? ` (termasuk ${p.bundles} paket${p.saving ? `, hemat ${p.saving}` : ''})`
-        : ''
-    }. Jastiper akan menerima notifikasi. Barang di submit ini tidak bisa dibatalkan selama tagihan aktif.${
-      p.waiveSubmits
-        ? ` Submit ke-${p.waiveSubmits} masih menunggu keputusan jastiper untuk isi paket yang ditolak. Dengan mengirim tagihan ini, barang itu dianggap tidak diganti dan jastiper tidak bisa mengirim penggantinya lagi.`
-        : ''
-    }`,
+  confirmSubmits: 'Jumlah submit',
+  confirmPcs: 'Jumlah pcs',
+  confirmTotal: 'Total tagihan',
+  confirmRowSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs`,
+  sendConfirmTitleMany: (count) => `Kirim ${count} tagihan?`,
+  sendMany: (count) => `Kirim ${count} tagihan`,
+  sendingProgress: (current, total) => `Mengirim ${current} dari ${total}...`,
+  sendSkipped: (names) =>
+    `Dilewati: ${names}. Masih ada submit yang menunggu keputusan jastiper; tagih satu per satu.`,
+  sendConfirmNote:
+    'Jastiper akan menerima notifikasi. Barang di submit ini tidak bisa dibatalkan selama tagihan aktif.',
+  sendConfirmWaive: (submits) =>
+    `Submit ke-${submits} masih menunggu keputusan jastiper untuk isi paket yang ditolak. Dengan mengirim tagihan ini, barang itu dianggap tidak diganti dan jastiper tidak bisa mengirim penggantinya lagi.`,
   sending: 'Mengirim...',
   revenue: {
     totalBilled: 'Total ditagih',

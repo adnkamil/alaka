@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, Check, Clock, CornerDownRight, Minus, X } from 'lucide-react'
 import PartnerCatalogPicker from '../../components/PartnerCatalogPicker'
+import ConfirmModal from '../../components/ui/ConfirmModal'
 import type { CatalogPick } from '../../components/PartnerCatalogPicker'
 import { formatWibDateTime } from '../../lib/event-slot'
 import { getEventPartnerItems } from '../../lib/partner-event-item-functions'
 import type { PartnerEventItemCatalog } from '../../lib/partner-item-label'
 import { ruleCoversVariant } from '../../lib/partner-pricing'
 import { getErrorMessage } from '../../lib/error-message'
+import { formatRupiah } from '../../lib/partner-product-rules'
 import { getSubmitDetail } from '../../lib/submit-detail-functions'
 import type { SubmitDetailLine } from '../../lib/submit-detail-functions'
 import {
@@ -42,6 +44,20 @@ function statusMeta(line: SubmitDetailLine & { partial?: boolean }) {
     default:
       return { tone: MUTE, Icon: Minus, label: 'Belum dikirim' }
   }
+}
+
+/** "Paket Rp 100.000 / 2 pcs", "Satuan Rp 55.000 / pcs", atau keduanya. */
+function priceLabel(price: NonNullable<SubmitDetailLine['price']>): string {
+  const many = price.parts.length > 1
+  return price.parts
+    .map((p) => {
+      const label =
+        p.kind === 'paket'
+          ? `Paket ${formatRupiah(p.bundlePrice)} / ${p.bundlePcs} pcs`
+          : `Satuan ${formatRupiah(p.unitPrice)} / pcs`
+      return many ? `${p.qty} pcs ${label.toLowerCase()}` : label
+    })
+    .join(' + ')
 }
 
 /**
@@ -150,6 +166,7 @@ function SubmitDetailPage() {
     queryFn: () => getEventPartnerItems({ data: { eventId } }),
   })
   const [replacing, setReplacing] = useState<SubmitDetailLine | null>(null)
+  const [waiving, setWaiving] = useState<SubmitDetailLine | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
 
@@ -187,13 +204,6 @@ function SubmitDetailPage() {
   }
 
   async function handleWaive(line: SubmitDetailLine) {
-    if (
-      !window.confirm(
-        `Tidak mengganti ${line.name}? Barang yang tidak tersedia ini tidak akan ditagih, dan paket lain tetap ditagih apa adanya.`,
-      )
-    ) {
-      return
-    }
     setBusy(true)
     try {
       await waiveReplacementsBatch({
@@ -205,6 +215,7 @@ function SubmitDetailPage() {
       setMessage({ tone: 'error', text: getErrorMessage(err, 'Gagal menyimpan keputusan.') })
     } finally {
       setBusy(false)
+      setWaiving(null)
     }
   }
 
@@ -262,6 +273,14 @@ function SubmitDetailPage() {
                 </span>
               )}
             </div>
+            {line.price && (
+              <p className="mt-1 flex items-baseline justify-between gap-2 text-xs">
+                <span style={{ color: 'var(--app-text-soft)' }}>{priceLabel(line.price)}</span>
+                <span className="flex-shrink-0 font-semibold tabular-nums">
+                  {formatRupiah(line.price.total)}
+                </span>
+              </p>
+            )}
             <HoleNote
               line={line}
               busy={busy}
@@ -269,7 +288,10 @@ function SubmitDetailPage() {
                 setMessage(null)
                 setReplacing(line)
               }}
-              onWaive={() => void handleWaive(line)}
+              onWaive={() => {
+                setMessage(null)
+                setWaiving(line)
+              }}
             />
           </div>
         </div>
@@ -365,6 +387,18 @@ function SubmitDetailPage() {
           {message.text}
         </p>
       )}
+      {detail.data?.pricing && detail.data.pricing.amount > 0 && (
+        <section className="app-card p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
+              {detail.data.pricing.source === 'tagihan' ? 'Total tagihan submit ini' : 'Total submit ini'}
+            </span>
+            <span className="text-2xl font-bold tabular-nums">
+              {formatRupiah(detail.data.pricing.amount)}
+            </span>
+          </div>
+        </section>
+      )}
       {detail.data && detail.data.customers.length === 0 && (
         <p className="text-sm" style={{ color: 'var(--app-text-soft)' }}>Tidak ada barang di submit ini.</p>
       )}
@@ -433,6 +467,24 @@ function SubmitDetailPage() {
           </section>
         )
       })}
+
+      <ConfirmModal
+        open={waiving !== null}
+        title="Tidak diganti?"
+        content={
+          waiving
+            ? `${waiving.name}${waiving.hole ? ` (${waiving.hole.openQty} pcs)` : ''} tidak akan ditagih. Barang lain di paketnya tetap ditagih seperti biasa. Keputusan ini tidak bisa diubah.`
+            : null
+        }
+        okText="Ya, tidak diganti"
+        cancelText="Batal"
+        loading={busy}
+        loadingText="Menyimpan..."
+        onOk={() => {
+          if (waiving) void handleWaive(waiving)
+        }}
+        onCancel={() => setWaiving(null)}
+      />
     </div>
   )
 }

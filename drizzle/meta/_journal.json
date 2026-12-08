@@ -428,6 +428,20 @@
       "when": 1796223435450,
       "tag": "0060_midtrans",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796629180585,
+      "tag": "0061_invoice_line_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796633843934,
+      "tag": "0062_frozen_submission_prices",
+      "breakpoints": true
     }
   ]
 }

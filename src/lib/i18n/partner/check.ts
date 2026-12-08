@@ -25,7 +25,6 @@ const en = {
     'Orders appear after the jastiper presses Submit while the slot is open.',
   searchProduct: 'Search product name',
   pickSubmission: 'Choose submission',
-  all: 'All',
   submissionTab: (no: number) => `Submission ${no}`,
   submitted: 'Submitted',
   approved: 'Approved',
@@ -47,11 +46,9 @@ const en = {
   summary: 'Summary',
   summaryCount: (submits: number) => `${submits} submissions · `,
   totalInvoice: 'Invoice total',
-  bundleNote: 'Bundles are counted from all of this jastiper’s pcs',
   notChecked: 'Not checked · ',
-  progress: 'Check progress',
-  progressValue: (checked: number, total: number) =>
-    `${checked}/${total} pcs checked`,
+  showDetail: 'Show pcs breakdown',
+  hideDetail: 'Hide pcs breakdown',
 
   // Blok submit
   submissionNo: (no: number) => `Submission #${no}`,
@@ -90,6 +87,16 @@ const en = {
   mergedPartial: 'Partially approved',
   mergedRejected: 'Rejected',
   mergedCancelled: 'Cancelled',
+  colAction: 'Action',
+  cancelItem: 'Cancel item',
+  cancelTitle: 'Cancel this item?',
+  /** Kalimat konfirmasi dipecah di sekitar nama produk, supaya nama bisa ditebalkan. */
+  cancelConfirmBefore: (pcs: number) => `${pcs} approved pcs of `,
+  cancelConfirmAfter:
+    ' in this submission will be cancelled and the stock returns to the catalog. The jastiper can submit this item again.',
+  cancelKeep: 'Keep item',
+  cancelling: 'Cancelling...',
+  cancelFailed: 'Could not cancel the item.',
 
   // Barang pengganti
   pairWaiting: 'Waiting for check',
@@ -129,7 +136,6 @@ const id: typeof en = {
     'Pesanan muncul setelah jastiper menekan Submit saat slot dibuka.',
   searchProduct: 'Cari nama produk',
   pickSubmission: 'Pilih submit',
-  all: 'Semua',
   submissionTab: (no) => `Submit ${no}`,
   submitted: 'Pengajuan',
   approved: 'Disetujui',
@@ -149,10 +155,9 @@ const id: typeof en = {
   summary: 'Ringkasan',
   summaryCount: (submits) => `${submits} submit · `,
   totalInvoice: 'Total tagihan',
-  bundleNote: 'Paket dihitung dari semua pcs jastiper ini',
   notChecked: 'Belum dicek · ',
-  progress: 'Progres cek',
-  progressValue: (checked, total) => `${checked}/${total} pcs dicek`,
+  showDetail: 'Lihat rincian pcs',
+  hideDetail: 'Sembunyikan rincian pcs',
 
   submissionNo: (no) => `Submit ke-${no}`,
   hasReplacement: 'Ada barang pengganti',
@@ -189,6 +194,15 @@ const id: typeof en = {
   mergedPartial: 'Disetujui sebagian',
   mergedRejected: 'Ditolak',
   mergedCancelled: 'Dibatalkan',
+  colAction: 'Aksi',
+  cancelItem: 'Batalkan',
+  cancelTitle: 'Batalkan barang ini?',
+  cancelConfirmBefore: (pcs) => `${pcs} pcs `,
+  cancelConfirmAfter:
+    ' yang sudah disetujui di submit ini akan dibatalkan dan stoknya kembali ke katalog. Jastiper bisa submit barang ini lagi.',
+  cancelKeep: 'Kembali',
+  cancelling: 'Membatalkan...',
+  cancelFailed: 'Gagal membatalkan barang.',
 
   pairWaiting: 'Menunggu dicek',
   pairApproved: 'Disetujui',

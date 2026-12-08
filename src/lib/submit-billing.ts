@@ -9,6 +9,7 @@ import { inArray, and, eq } from 'drizzle-orm'
 import { itemComponents, items, partnerVariants } from '../db/schema'
 import { partnerItemName, variantLabel } from './partner-item-label'
 import type { OrderTx } from './order-status-queries'
+import type { SubmissionPricingSource } from './submission-pricing-queries'
 
 export type SubmitPcs = {
   total: number
@@ -95,6 +96,8 @@ function addPcs(
 export async function loadSubmitBilling(
   tx: OrderTx,
   submissionIds: Array<string>,
+  /** Harga dibekukan per submit. Varian yang tidak ada memakai harga terbaru. */
+  pricing?: Map<string, SubmissionPricingSource>,
 ): Promise<{
   bySubmission: Map<string, SubmitBilling>
   poolable: Array<PoolableSingle>
@@ -153,8 +156,12 @@ export async function loadSubmitBilling(
       .where(inArray(partnerVariants.id, variantIds))
     for (const p of prices) priceByVariant.set(p.id, Number(p.price))
   }
-  const priceOf = (variantId: string | null) =>
-    variantId ? (priceByVariant.get(variantId) ?? 0) : 0
+  const priceOf = (submissionId: string, variantId: string | null) =>
+    variantId
+      ? (pricing?.get(submissionId)?.variants.get(variantId)?.price ??
+        priceByVariant.get(variantId) ??
+        0)
+      : 0
 
   const sources = [
     ...satuan.map((r) => ({
@@ -183,7 +190,7 @@ export async function loadSubmitBilling(
   for (const r of sources) {
     const b = r.submissionId ? bySubmission.get(r.submissionId) : undefined
     if (!b || !r.submissionId) continue
-    const price = priceOf(r.variantId)
+    const price = priceOf(r.submissionId, r.variantId)
     addPcs(b, r.status, r.qty, price)
     if (r.status !== 'disetujui' || r.qty <= 0) continue
     b.approvedAmount += r.qty * price

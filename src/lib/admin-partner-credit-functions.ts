@@ -4,61 +4,14 @@ import { requireAdminUser } from './admin'
 import { CREDIT_ADJUSTMENT_NOTE_MAX } from './partner-credit'
 
 /**
- * Saldo kredit partner dari sisi admin ALAKA: verifikasi top up manual, daftar
- * saldo semua partner, koreksi saldo, dan persen biaya admin. Handler memakai
- * import dinamis supaya `db` tidak ikut ke bundle client.
+ * Saldo kredit partner dari sisi admin ALAKA: verifikasi top up manual lama
+ * (dipakai halaman Transaksi), daftar saldo semua partner, dan koreksi saldo.
+ * Handler memakai import dinamis supaya `db` tidak ikut ke bundle client.
  */
 
 const idSchema = z.uuid()
-const topupStatusSchema = z.enum(['pending', 'approved', 'rejected'])
 
-export type AdminPartnerTopupRow = {
-  id: string
-  partnerId: string
-  partnerName: string
-  amount: number
-  status: z.infer<typeof topupStatusSchema>
-  hasProof: boolean
-  reviewNote: string | null
-  createdAt: Date
-  reviewedAt: Date | null
-}
-
-/** Daftar top up partner per status, terbaru dulu. Tab pending hanya top up manual. */
-export const fetchAdminPartnerTopups = createServerFn({ method: 'GET' })
-  .validator(z.object({ status: topupStatusSchema }))
-  .handler(async ({ data }): Promise<Array<AdminPartnerTopupRow>> => {
-    await requireAdminUser()
-    const { db } = await import('../db')
-    const { and, desc, eq } = await import('drizzle-orm')
-    const { partnerTopups, partners } = await import('../db/schema')
-    const rows = await db
-      .select({
-        id: partnerTopups.id,
-        partnerId: partnerTopups.partnerId,
-        partnerName: partners.name,
-        amount: partnerTopups.amount,
-        status: partnerTopups.status,
-        hasProof: partnerTopups.paymentProofStored,
-        reviewNote: partnerTopups.reviewNote,
-        createdAt: partnerTopups.createdAt,
-        reviewedAt: partnerTopups.reviewedAt,
-      })
-      .from(partnerTopups)
-      .innerJoin(partners, eq(partners.id, partnerTopups.partnerId))
-      .where(
-        and(
-          eq(partnerTopups.status, data.status),
-          // Top up Midtrans yang belum dibayar bukan urusan admin.
-          data.status === 'pending' ? eq(partnerTopups.method, 'manual_qris') : undefined,
-        ),
-      )
-      .orderBy(desc(partnerTopups.createdAt))
-      .limit(200)
-    return rows.map((r) => ({ ...r, amount: Number(r.amount) }))
-  })
-
-/** Setujui top up: saldo partner bertambah lewat ledger. */
+/** Setujui top up manual lama: saldo partner bertambah lewat ledger. */
 export const approvePartnerTopup = createServerFn({ method: 'POST' })
   .validator(z.object({ id: idSchema }))
   .handler(async ({ data }) => {

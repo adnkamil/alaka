@@ -104,7 +104,31 @@ export const getEventSlotSummary = createServerFn({ method: 'GET' })
       const event = await tx.query.events.findFirst({
         where: eq(events.id, owned.id),
       })
-      return getSlotSummary(tx, event ?? owned, now)
+      const summary = await getSlotSummary(tx, event ?? owned, now)
+      if (!summary) return summary
+      // Harga tiap submit: sumber yang sama dengan yang dilihat partner.
+      const { loadSlotConfig } = await import('./event-slot-queries')
+      const { loadSubmitPrices } = await import('./submit-detail-pricing')
+      const config = owned.calendarEventId
+        ? await loadSlotConfig(tx, owned.calendarEventId)
+        : null
+      const prices = config?.partnerId
+        ? await loadSubmitPrices(
+            tx,
+            summary.submissions.map((s) => s.submissionId),
+            config.partnerId,
+          )
+        : new Map<string, { amount: number; source: 'tagihan' | 'perkiraan' }>()
+      return {
+        ...summary,
+        submissions: summary.submissions.map((s) => {
+          const p = prices.get(s.submissionId)
+          return {
+            ...s,
+            submitPrice: p ? { amount: p.amount, source: p.source } : null,
+          }
+        }),
+      }
     })
   })
 

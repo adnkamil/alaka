@@ -188,7 +188,10 @@ export default function PartnerEventForm({
     <>
       <form
         id={FORM_ID}
-        className="flex flex-col gap-3.5 pb-[120px] lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-x-5 lg:gap-y-5 lg:pb-0"
+        className={`flex flex-col gap-3.5 pb-[120px] lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-x-5 lg:gap-y-5 lg:pb-0 ${
+          // Di desktop picker produk tampil di tempat form (bukan overlay).
+          pickerOpen ? 'lg:hidden' : 'lg:grid'
+        }`}
         onSubmit={handleSubmit}
       >
         <header className="hidden items-start justify-between gap-4 lg:col-span-2 lg:row-start-1 lg:flex">
@@ -494,7 +497,7 @@ export default function PartnerEventForm({
                 />
               </button>
 
-              <div className="pm-lg-card hidden flex-col gap-3 p-5 lg:flex">
+              <div className="pm-lg-card order-3 hidden flex-col gap-3 p-5 lg:flex">
                 <div className="flex items-center justify-between">
                   <h2 className="pm-display text-base">
                     {t.event.productsInEvent}
@@ -576,6 +579,7 @@ export default function PartnerEventForm({
       {pickerOpen && products && (
         <PartnerProductPickerSheet
           title={t.event.pickerTitle}
+          breadcrumb={breadcrumb}
           products={products}
           initialIds={productIds}
           onClose={() => setPickerOpen(false)}

@@ -9,6 +9,7 @@ import { useNow } from '../../lib/use-now'
 import { formatRemaining, formatWibDateTime } from '../../lib/event-slot'
 import { getEventSlotSummary } from '../../lib/event-slot-functions'
 import { formatInvoiceNumber } from '../../lib/invoice-rules'
+import { formatRupiah } from '../../lib/partner-product-rules'
 
 export const Route = createFileRoute('/_app/events/$eventId_/status')({
   validateSearch: (search: Record<string, unknown>) => {
@@ -144,7 +145,8 @@ function EventStatusPage() {
   const lastChecked = history
     .map((h) => h.checkedAt)
     .filter((d): d is Date => d !== null)
-    .sort((a, b) => b.getTime() - a.getTime())[0] ?? null
+    .sort((a, b) => b.getTime() - a.getTime())
+    .at(0) ?? null
   type Step = { title: string; sub: string; state: 'done' | 'todo' | 'missed'; at?: Date }
   const steps: Array<Step> = submitted
     ? [
@@ -411,9 +413,11 @@ interface SubmitCardData {
   approved: number
   rejected: number
   pending: number
+  /** Harga submit, sama dengan yang dilihat partner. Null = tidak diketahui. */
+  submitPrice: { amount: number; source: 'tagihan' | 'perkiraan' } | null
 }
 
-/** Satu riwayat submit: nomor, waktu, progres pengecekan partner, dan status tagihan. */
+/** Satu riwayat submit: harga, hasil pengecekan partner, dan status tagihan. */
 function SubmitCard({
   eventId,
   submission: h,
@@ -424,12 +428,13 @@ function SubmitCard({
   invoiceNumber: Parameters<typeof formatInvoiceNumber>[0] | undefined
 }) {
   const waiting = h.pending > 0
-  const total = Math.max(h.pcs, h.approved + h.rejected + h.pending, 1)
   const segments = [
     { key: 'approved', value: h.approved, color: 'var(--app-success)', label: 'disetujui' },
     { key: 'rejected', value: h.rejected, color: 'var(--app-danger)', label: 'ditolak' },
-    { key: 'pending', value: h.pending, color: 'var(--app-warning)', label: 'menunggu' },
+    { key: 'pending', value: h.pending, color: 'var(--app-warning)', label: 'menunggu dicek' },
   ]
+  const price = h.submitPrice
+  const soft = { color: 'var(--app-text-soft)' }
 
   return (
     <Link
@@ -438,23 +443,12 @@ function SubmitCard({
       className="app-card block p-4 no-underline transition-colors"
       style={{ color: 'var(--app-text)' }}
     >
-      <div className="flex items-center gap-3">
-        <span
-          className="flex h-11 w-11 flex-shrink-0 flex-col items-center justify-center rounded-xl leading-none"
-          style={
-            waiting
-              ? { background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }
-              : { background: 'var(--app-success-soft)', color: 'var(--app-success)' }
-          }
-        >
-          <span className="text-[9px] font-semibold uppercase tracking-wide">Ke</span>
-          <span className="text-lg font-bold">{h.submitNo}</span>
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-bold">Submit ke-{h.submitNo}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[15px] font-bold">Submit ke-{h.submitNo}</p>
             <span
-              className="flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
               style={
                 waiting
                   ? { background: 'var(--app-warning-soft)', color: 'var(--app-warning)' }
@@ -462,74 +456,69 @@ function SubmitCard({
               }
             >
               {waiting ? <Clock size={10} /> : <Check size={10} />}
-              {waiting ? 'Menunggu' : 'Sudah dicek'}
+              {waiting ? 'Menunggu dicek' : 'Sudah dicek'}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--app-text-soft)' }}>
+          <p className="mt-1 text-[11px]" style={soft}>
             Dikirim {formatWibDateTime(h.submittedAt)}
           </p>
           {h.checkedAt && (
-            <p className="truncate text-[11px]" style={{ color: 'var(--app-text-mute)' }}>
+            <p className="text-[11px]" style={soft}>
               Dicek {formatWibDateTime(h.checkedAt)}
             </p>
           )}
         </div>
-        <span className="flex-shrink-0 text-right leading-tight">
-          <span className="block text-xl font-bold">{h.pcs}</span>
-          <span className="block text-[10px]" style={{ color: 'var(--app-text-soft)' }}>pcs</span>
-        </span>
+        <div className="flex-shrink-0 text-right leading-tight">
+          {price ? (
+            <>
+              <p className="text-lg font-bold tabular-nums">{formatRupiah(price.amount)}</p>
+              <p className="mt-0.5 text-[11px]" style={soft}>
+                {h.pcs} pcs
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-lg font-bold tabular-nums">{h.pcs}</p>
+              <p className="text-[11px]" style={soft}>pcs</p>
+            </>
+          )}
+        </div>
       </div>
 
-      <div
-        className="mt-4 flex h-2 overflow-hidden rounded-full"
-        style={{ background: 'var(--app-border)' }}
-        role="img"
-        aria-label={segments.map((s) => `${s.value} ${s.label}`).join(', ')}
-      >
-        {segments.map((s) =>
-          s.value > 0 ? (
-            <span
-              key={s.key}
-              style={{ width: `${(s.value / total) * 100}%`, background: s.color }}
-            />
-          ) : null,
-        )}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--app-text-soft)' }}>
-        {segments.map((s) => (
-          <span key={s.key} className="flex items-center gap-1" style={{ opacity: s.value > 0 ? 1 : 0.5 }}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.color }} />
-            <span className="font-semibold" style={{ color: 'var(--app-text)' }}>{s.value}</span>
-            {s.label}
-          </span>
-        ))}
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px]" style={soft}>
+        {segments
+          .filter((s) => s.value > 0)
+          .map((s) => (
+            <span key={s.key} className="flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.color }} />
+              <span className="font-semibold tabular-nums" style={{ color: 'var(--app-text)' }}>
+                {s.value}
+              </span>
+              {s.label}
+            </span>
+          ))}
       </div>
 
       <div
         className="mt-3 flex items-center justify-between gap-2 border-t pt-3"
         style={{ borderColor: 'var(--app-border)' }}
       >
-        {waiting ? (
-          <span className="text-[11px]" style={{ color: 'var(--app-text-mute)' }}>
-            Tagihan dibuat setelah semua dicek
-          </span>
-        ) : invoiceNumber !== undefined ? (
+        {invoiceNumber !== undefined ? (
           <span
             className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
             style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent)' }}
           >
             <Receipt size={12} />
-            {formatInvoiceNumber(invoiceNumber)}
+            Ditagih · {formatInvoiceNumber(invoiceNumber)}
           </span>
         ) : (
-          <span
-            className="rounded-full border px-2.5 py-1 text-[11px] font-semibold"
-            style={{ borderColor: 'var(--app-border)', color: 'var(--app-text-soft)' }}
-          >
-            Belum ditagih
+          <span className="text-[11px]" style={soft}>
+            {waiting
+              ? 'Ditagih setelah semua barang dicek'
+              : 'Belum ditagih partner'}
           </span>
         )}
-        <span className="flex items-center gap-0.5 text-xs font-semibold" style={{ color: 'var(--app-accent)' }}>
+        <span className="flex flex-shrink-0 items-center gap-0.5 text-xs font-semibold" style={{ color: 'var(--app-accent)' }}>
           Detail
           <ChevronRight size={14} />
         </span>

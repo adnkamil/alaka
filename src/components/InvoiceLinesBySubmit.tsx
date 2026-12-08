@@ -1,4 +1,4 @@
-import { parseBundleLabel } from '../lib/invoice-rules'
+import { mergeIdenticalLines, parseBundleLabel } from '../lib/invoice-rules'
 import { splitItemName } from '../lib/partner-item-label'
 import { formatRupiah } from '../lib/partner-product-rules'
 import { useOptionalPartnerI18n } from './PartnerI18n'
@@ -13,188 +13,377 @@ type Line = {
   amount: number
 }
 
-/** Kolom: Barang | Variasi | Ukuran | Qty | Jumlah (kolom tengah hanya di layar lebar). */
-const GRID = 'sm:grid sm:grid-cols-[minmax(0,1fr)_120px_64px_44px_104px] sm:gap-3'
-
-/** Pcs satu baris: paket dihitung dari isinya, satuan dari qty. */
-function pcsOf(line: Line): number {
-  if (line.kind !== 'paket') return line.qty
-  const parsed = parseBundleLabel(line.label)
-  const perBundle = parsed ? parsed.items.reduce((n, i) => n + i.qty, 0) : 1
-  return perBundle * line.qty
+/** Sel Jumlah: digabung (rowSpan) untuk semua isi satu paket. */
+export type AmountCell = {
+  amount: number
+  rowSpan: number
+  bundleName?: string
+  hint?: string
 }
 
-/** Satu barang: nama, variasi, ukuran, qty, dan (kalau ada) jumlahnya. */
-function ItemRow({
-  name,
-  qty,
-  amount,
-  hint,
-  indent,
-}: {
+export type InvoiceRow = {
+  key: string
   name: string
   qty: number
-  amount?: number
-  hint?: string
-  indent?: boolean
+  /** Ada di baris pertama tiap submit: jumlah baris submit itu. */
+  submitSpan?: number
+  submitNo: number
+  /** Ada di baris pertama tiap paket, dan di tiap barang satuan. */
+  amount?: AmountCell
+}
+
+/**
+ * Baris tabel bergaya spreadsheet, dipakai di layar dan lembar cetak. Per
+ * submit: paket dulu (dibongkar jadi isinya), lalu satuan.
+ */
+export function buildInvoiceRows(lines: Array<Line>): Array<InvoiceRow> {
+  const submitNos = [...new Set(lines.map((l) => l.submitNo))].sort(
+    (a, b) => a - b,
+  )
+  const merged = mergeIdenticalLines(lines)
+  return submitNos.flatMap((no) => {
+    const own = merged.filter((l) => l.submitNo === no)
+    const ordered = [
+      ...own.filter((l) => l.kind === 'paket'),
+      ...own.filter((l) => l.kind !== 'paket'),
+    ]
+    const rows: Array<InvoiceRow> = ordered.flatMap((l): Array<InvoiceRow> => {
+      const parsed = l.kind === 'paket' ? parseBundleLabel(l.label) : null
+      if (!parsed) {
+        return [
+          {
+            key: l.id,
+            name: l.label,
+            qty: l.qty,
+            submitNo: no,
+            amount: {
+              amount: l.amount,
+              rowSpan: 1,
+              bundleName: l.kind === 'paket' ? l.label : undefined,
+              hint:
+                l.kind !== 'paket' && l.qty > 1
+                  ? `@ ${formatRupiah(l.unitPrice)}`
+                  : undefined,
+            },
+          },
+        ]
+      }
+      return parsed.items.map((item, i) => ({
+        key: `${l.id}-${i}`,
+        name: item.name,
+        qty: item.qty * l.qty,
+        submitNo: no,
+        amount:
+          i === 0
+            ? {
+                amount: l.amount,
+                rowSpan: parsed.items.length,
+                bundleName:
+                  l.qty > 1
+                    ? `${parsed.ruleName} · ${l.qty}×`
+                    : parsed.ruleName,
+              }
+            : undefined,
+      }))
+    })
+    if (rows.length > 0) rows[0].submitSpan = rows.length
+    return rows
+  })
+}
+
+/**
+ * Rincian tagihan bergaya spreadsheet: kolom Submit ke digabung per submit,
+ * kolom Jumlah digabung per paket (nama paket di bawah harganya). Di layar
+ * sempit (HP) tampil sebagai kartu per submit (lihat InvoiceLinesCards).
+ */
+export default function InvoiceLinesBySubmit({
+  lines,
+  total,
+}: {
+  lines: Array<Line>
+  /** Kalau diisi, tampil sebagai baris terakhir tabel. */
+  total?: { pcs: number; amount: number }
 }) {
-  const { product, size, variation } = splitItemName(name)
+  const iv = useOptionalPartnerI18n().t.invoice
+  const rows = buildInvoiceRows(lines)
+  const border = { borderColor: 'var(--app-border)' }
   const soft = { color: 'var(--app-text-soft)' }
+  const cell = 'border-t border-l px-3 py-2 align-middle'
+  const th =
+    'border-l px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide'
+  return (
+    <>
+      <InvoiceLinesCards rows={rows} total={total} />
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[620px] border-collapse text-[13px]">
+          <thead
+            style={{ color: 'var(--pm-gold)', background: 'var(--pm-tint)' }}
+          >
+            <tr>
+              <th
+                className={`${th} w-[84px] border-l-0 text-center`}
+                style={border}
+              >
+                {iv.linesSubmit}
+              </th>
+              <th className={th} style={border}>
+                {iv.linesItem}
+              </th>
+              <th className={`${th} w-[130px]`} style={border}>
+                {iv.linesVariation}
+              </th>
+              <th className={`${th} w-[72px]`} style={border}>
+                {iv.linesSize}
+              </th>
+              <th className={`${th} w-[56px] text-right`} style={border}>
+                {iv.linesQty}
+              </th>
+              <th className={`${th} w-[150px] text-right`} style={border}>
+                {iv.linesAmount}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const { product, size, variation } = splitItemName(r.name)
+              return (
+                <tr key={r.key}>
+                  {r.submitSpan !== undefined && (
+                    <td
+                      rowSpan={r.submitSpan}
+                      className={`${cell} pm-num border-l-0 text-center font-semibold`}
+                      style={border}
+                    >
+                      #{r.submitNo}
+                    </td>
+                  )}
+                  <td className={cell} style={border}>
+                    {product}
+                  </td>
+                  <td className={cell} style={border}>
+                    {variation ?? '–'}
+                  </td>
+                  <td className={cell} style={border}>
+                    {size ?? '–'}
+                  </td>
+                  <td
+                    className={`${cell} pm-num text-right font-semibold`}
+                    style={border}
+                  >
+                    {r.qty}
+                  </td>
+                  {r.amount && (
+                    <td
+                      rowSpan={r.amount.rowSpan}
+                      className={`${cell} text-right`}
+                      style={border}
+                    >
+                      <p className="pm-num whitespace-nowrap font-semibold">
+                        {formatRupiah(r.amount.amount)}
+                      </p>
+                      {r.amount.bundleName && (
+                        <p className="mt-0.5 text-[10px] leading-tight">
+                          <span
+                            className="mr-1 rounded-full px-1 text-[8px] font-bold uppercase"
+                            style={{
+                              background: 'var(--app-accent-soft)',
+                              color: 'var(--app-accent)',
+                            }}
+                          >
+                            {iv.bundleTag}
+                          </span>
+                          <span style={soft}>{r.amount.bundleName}</span>
+                        </p>
+                      )}
+                      {r.amount.hint && (
+                        <p className="pm-num text-[11px]" style={soft}>
+                          {r.amount.hint}
+                        </p>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
+          {total && (
+            <tfoot className="font-bold">
+              <tr>
+                <td colSpan={4} className={`${cell} border-l-0`} style={border}>
+                  {iv.linesTotal}
+                </td>
+                <td className={`${cell} pm-num text-right`} style={border}>
+                  {total.pcs}
+                </td>
+                <td
+                  className={`${cell} pm-num whitespace-nowrap text-right text-base`}
+                  style={border}
+                >
+                  {formatRupiah(total.amount)}
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </>
+  )
+}
+
+/** Tag kecil "PAKET". */
+function BundleTag() {
   const iv = useOptionalPartnerI18n().t.invoice
   return (
-    <div
-      className={`flex items-baseline justify-between gap-3 py-2.5 pr-4 text-[13px] ${indent ? 'pl-9' : 'pl-4'} ${GRID}`}
+    <span
+      className="mr-1.5 rounded-full px-1.5 py-px text-[9px] font-bold uppercase"
+      style={{
+        background: 'var(--app-accent-soft)',
+        color: 'var(--app-accent)',
+      }}
     >
-      <div className="min-w-0">
-        <p>{product}</p>
-        {hint && (
-          <p className="pm-num text-[12px]" style={soft}>
-            {hint}
-          </p>
-        )}
-        {/* Layar sempit: variasi dan ukuran di bawah nama. */}
-        {(variation || size) && (
-          <p className="text-[12px] sm:hidden" style={soft}>
-            {[variation, size && iv.sizeOf(size)].filter(Boolean).join(' · ')}
-          </p>
-        )}
-      </div>
-      <span className="hidden sm:block">{variation ?? '–'}</span>
-      <span className="hidden sm:block">{size ?? '–'}</span>
-      <span className="pm-num font-semibold sm:text-right">
-        <span className="sm:hidden">× </span>
-        {qty}
-      </span>
-      <span className="pm-num whitespace-nowrap text-right font-semibold">
-        {amount === undefined ? '' : formatRupiah(amount)}
-      </span>
+      {iv.bundleTag}
+    </span>
+  )
+}
+
+/** Nama barang + variasi · ukuran di bawahnya. */
+function ItemText({ name, hint }: { name: string; hint?: string }) {
+  const iv = useOptionalPartnerI18n().t.invoice
+  const { product, size, variation } = splitItemName(name)
+  const detail = [variation, size && iv.sizeOf(size)]
+    .filter(Boolean)
+    .join(' · ')
+  const soft = { color: 'var(--app-text-soft)' }
+  return (
+    <div className="min-w-0">
+      <p>{product}</p>
+      {detail && (
+        <p className="text-[12px]" style={soft}>
+          {detail}
+        </p>
+      )}
+      {hint && (
+        <p className="pm-num text-[12px]" style={soft}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
 
 /**
- * Rincian tagihan per submit. Paket tampil sebagai satu baris (nama aturan +
- * harga paket) dengan isinya di bawahnya; barang satuan sebagai baris sendiri.
- * Nama barang dipecah jadi kolom Barang, Variasi, dan Ukuran.
+ * Tampilan HP: satu bagian per submit, tiap paket jadi satu kartu (nama paket
+ * + harga, isinya di bawah) dan tiap barang satuan satu baris. Memakai baris
+ * yang sama dengan tabel, jadi penggabungan dan urutannya identik.
  */
-export default function InvoiceLinesBySubmit({
-  lines,
+function InvoiceLinesCards({
+  rows,
+  total,
 }: {
-  lines: Array<Line>
+  rows: Array<InvoiceRow>
+  total?: { pcs: number; amount: number }
 }) {
-  const submitNos = [...new Set(lines.map((l) => l.submitNo))].sort(
-    (a, b) => a - b,
-  )
-  const head = {
-    color: 'var(--pm-gold)',
-  }
   const iv = useOptionalPartnerI18n().t.invoice
-  return (
-    <div className="flex flex-col">
-      <div
-        className={`hidden px-4 py-2 text-[11px] font-semibold uppercase tracking-wide ${GRID}`}
-        style={{ ...head, background: 'var(--pm-tint)' }}
-      >
-        <span>{iv.linesItem}</span>
-        <span>{iv.linesVariation}</span>
-        <span>{iv.linesSize}</span>
-        <span className="text-right">{iv.linesQty}</span>
-        <span className="text-right">{iv.linesAmount}</span>
-      </div>
-      {submitNos.map((no) => {
-        const rows = lines.filter((l) => l.submitNo === no)
-        const packages = rows.filter((l) => l.kind === 'paket')
-        const singles = rows.filter((l) => l.kind !== 'paket')
-        const subtotal = rows.reduce((n, l) => n + l.amount, 0)
-        const pcs = rows.reduce((n, l) => n + pcsOf(l), 0)
-        return (
-          <section
-            key={no}
-            className="border-t"
-            style={{ borderColor: 'var(--app-border)' }}
-          >
-            <div
-              className="flex items-center justify-between gap-3 px-4 py-2.5"
-              style={{ background: 'var(--pm-tint)' }}
-            >
-              <h3
-                className="text-[12px] font-bold uppercase tracking-wide"
-                style={head}
-              >
-                {iv.submitHeading(no)}
-                <span
-                  className="ml-2 font-medium normal-case tracking-normal"
-                  style={{ color: 'var(--app-text-soft)' }}
-                >
-                  {pcs} pcs
-                </span>
-              </h3>
-              <span className="pm-num whitespace-nowrap text-[13px] font-bold">
-                {formatRupiah(subtotal)}
-              </span>
-            </div>
+  const border = { borderColor: 'var(--app-border)' }
+  const soft = { color: 'var(--app-text-soft)' }
 
-            <ul className="flex flex-col">
-              {packages.map((l) => {
-                const parsed = parseBundleLabel(l.label)
-                return (
-                  <li
-                    key={l.id}
-                    className="border-t first:border-t-0"
-                    style={{ borderColor: 'var(--app-border)' }}
-                  >
-                    <div className="flex items-center justify-between gap-3 px-4 pt-3">
-                      <p className="text-[13px] font-semibold">
-                        <span
-                          className="mr-2 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
-                          style={{
-                            background: 'var(--app-accent-soft)',
-                            color: 'var(--app-accent)',
-                          }}
-                        >
-                          {iv.bundleTag}
-                        </span>
-                        {parsed ? parsed.ruleName : l.label}
-                        {l.qty > 1 && <span className="pm-num"> · {l.qty}×</span>}
+  // Kelompokkan: submit → blok (baris pertama membawa sel Jumlah, rowSpan = isi blok).
+  const submits: Array<{
+    no: number
+    blocks: Array<{ amount: AmountCell; rows: Array<InvoiceRow> }>
+  }> = []
+  for (let i = 0; i < rows.length;) {
+    const head = rows[i]
+    if (head.submitSpan !== undefined)
+      submits.push({ no: head.submitNo, blocks: [] })
+    const span = head.amount?.rowSpan ?? 1
+    if (head.amount) {
+      submits[submits.length - 1].blocks.push({
+        amount: head.amount,
+        rows: rows.slice(i, i + span),
+      })
+    }
+    i += span
+  }
+
+  return (
+    <div className="flex flex-col text-[13px] sm:hidden">
+      {submits.map((sub) => (
+        <section
+          key={sub.no}
+          className="border-t first:border-t-0"
+          style={border}
+        >
+          <h3
+            className="px-4 py-2 text-[11px] font-bold uppercase tracking-wide"
+            style={{ color: 'var(--pm-gold)', background: 'var(--pm-tint)' }}
+          >
+            {iv.submitHeading(sub.no)}
+          </h3>
+          <ul>
+            {sub.blocks.map((b) => (
+              <li
+                key={b.rows[0].key}
+                className="border-t px-4 py-3 first:border-t-0"
+                style={border}
+              >
+                {b.amount.bundleName ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 text-[12px] font-semibold">
+                        <BundleTag />
+                        {b.amount.bundleName}
                       </p>
-                      <span className="pm-num whitespace-nowrap text-[13px] font-semibold">
-                        {formatRupiah(l.amount)}
+                      <span className="pm-num whitespace-nowrap font-semibold">
+                        {formatRupiah(b.amount.amount)}
                       </span>
                     </div>
-                    {parsed && (
-                      <ul className="pb-1">
-                        {parsed.items.map((item, i) => (
-                          <li key={i}>
-                            <ItemRow
-                              name={item.name}
-                              qty={item.qty * l.qty}
-                              indent
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                )
-              })}
-              {singles.map((l) => (
-                <li
-                  key={l.id}
-                  className="border-t first:border-t-0"
-                  style={{ borderColor: 'var(--app-border)' }}
-                >
-                  <ItemRow
-                    name={l.label}
-                    qty={l.qty}
-                    amount={l.amount}
-                    hint={l.qty > 1 ? `@ ${formatRupiah(l.unitPrice)}` : undefined}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
-      })}
+                    <ul
+                      className="mt-2 flex flex-col gap-2 border-l-2 pl-3"
+                      style={border}
+                    >
+                      {b.rows.map((r) => (
+                        <li
+                          key={r.key}
+                          className="flex items-baseline justify-between gap-3"
+                        >
+                          <ItemText name={r.name} />
+                          <span className="pm-num font-semibold">×{r.qty}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <ItemText name={b.rows[0].name} hint={b.amount.hint} />
+                    <div className="shrink-0 text-right">
+                      <p className="pm-num whitespace-nowrap font-semibold">
+                        {formatRupiah(b.amount.amount)}
+                      </p>
+                      <p className="pm-num text-[12px]" style={soft}>
+                        ×{b.rows[0].qty}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {total && (
+        <div
+          className="flex items-baseline justify-between gap-3 border-t px-4 py-3 font-bold"
+          style={border}
+        >
+          <span>
+            {iv.linesTotal} · <span className="pm-num">{total.pcs} pcs</span>
+          </span>
+          <span className="pm-num whitespace-nowrap text-base">
+            {formatRupiah(total.amount)}
+          </span>
+        </div>
+      )}
     </div>
   )
 }

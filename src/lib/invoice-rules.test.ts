@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   buildPackingList,
   formatInvoiceNumber,
+  mergeIdenticalLines,
   parseBundleLabel,
   hasBankAccount,
   invoiceStatusMeta,
@@ -281,5 +282,33 @@ describe('splitItemName', () => {
       size: 'M',
       variation: 'Navy',
     })
+  })
+})
+
+describe('mergeIdenticalLines', () => {
+  const line = (
+    submitNo: number,
+    kind: 'satuan' | 'paket',
+    label: string,
+    unitPrice: number,
+  ) => ({ submitNo, kind, label, unitPrice, qty: 1, amount: unitPrice })
+
+  it('paket identik dalam satu submit digabung', () => {
+    const merged = mergeIdenticalLines([
+      line(6, 'paket', '100K / 2pcs: 2× Top (L / Black)', 100000),
+      line(6, 'paket', '100K / 2pcs: 2× Top (L / Black)', 100000),
+    ])
+    assert.equal(merged.length, 1)
+    assert.equal(merged[0].qty, 2)
+    assert.equal(merged[0].amount, 200000)
+  })
+  it('beda submit, jenis, atau harga tetap terpisah', () => {
+    const merged = mergeIdenticalLines([
+      line(6, 'paket', 'Top (L / Black)', 100000),
+      line(7, 'paket', 'Top (L / Black)', 100000),
+      line(7, 'satuan', 'Top (L / Black)', 100000),
+      line(7, 'satuan', 'Top (L / Black)', 50000),
+    ])
+    assert.equal(merged.length, 4)
   })
 })

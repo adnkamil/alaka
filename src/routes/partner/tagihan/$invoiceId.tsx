@@ -203,16 +203,10 @@ function PartnerInvoiceDetailPage() {
                 </div>
                 <div className="flex flex-col gap-4 print:hidden">
             <section className="app-card overflow-hidden">
-              <InvoiceLinesBySubmit lines={d.lines} />
-              <div
-                className="flex items-center justify-between border-t px-4 py-3"
-                style={{ borderColor: 'var(--app-border)' }}
-              >
-                <span className="text-sm" style={{ color: 'var(--app-text-soft)' }}>
-                  {iv.totalPcs(d.totalPcs)}
-                </span>
-                <span className="pm-num text-base font-bold">{formatRupiah(d.totalAmount)}</span>
-              </div>
+              <InvoiceLinesBySubmit
+                lines={d.lines}
+                total={{ pcs: d.totalPcs, amount: d.totalAmount }}
+              />
             </section>
                 </div>
               </>
