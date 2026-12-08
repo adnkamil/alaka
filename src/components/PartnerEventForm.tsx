@@ -72,11 +72,12 @@ interface PartnerEventFormProps {
    * Ubah event), bagian pilihan produk tidak tampil.
    */
   products?: ReadonlyArray<PartnerProductRow>
-  /**
-   * Tampilkan isian slot pemesanan + minimal pembelian (form Buat event).
-   * Ubah event mengatur slot lewat kartu Slot di halaman event.
-   */
+  /** Tampilkan isian slot pemesanan + minimal pembelian. */
   withSlot?: boolean
+  /** Slot tersimpan (form Ubah event). Tidak diisi = kosong (tanpa slot). */
+  initialSlot?: PartnerEventSlotValue
+  /** Slot sudah dibuka, jadi minimal pembelian tidak bisa diubah lagi. */
+  minPurchaseLocked?: boolean
   onSubmit: (
     value: PartnerEventFormValue,
     productIds: Array<string>,
@@ -125,6 +126,8 @@ export default function PartnerEventForm({
   cancelEventId,
   products,
   withSlot = false,
+  initialSlot,
+  minPurchaseLocked = false,
   onSubmit,
 }: PartnerEventFormProps) {
   const fileInput = useRef<HTMLInputElement>(null)
@@ -142,10 +145,12 @@ export default function PartnerEventForm({
   const [discountErrorIndex, setDiscountErrorIndex] = useState<number | null>(
     null,
   )
-  const [slotOpensAt, setSlotOpensAt] = useState('')
-  const [slotClosesAt, setSlotClosesAt] = useState('')
+  const [slotOpensAt, setSlotOpensAt] = useState(initialSlot?.opensAt ?? '')
+  const [slotClosesAt, setSlotClosesAt] = useState(initialSlot?.closesAt ?? '')
   // Hanya digit; kosong = tanpa minimal.
-  const [minPurchase, setMinPurchase] = useState('')
+  const [minPurchase, setMinPurchase] = useState(
+    initialSlot?.minPurchase ? String(initialSlot.minPurchase) : '',
+  )
   const [bannerDataUrl, setBannerDataUrl] = useState<string | null>(null)
   // Banner tersimpan dihapus (dikirim sebagai `remove` saat simpan).
   const [removeBanner, setRemoveBanner] = useState(false)
@@ -534,7 +539,7 @@ export default function PartnerEventForm({
                         )
                       }
                       placeholder={s.minPurchaseNone}
-                      disabled={noSlot}
+                      disabled={noSlot || minPurchaseLocked}
                       className="app-input pl-10 disabled:opacity-60"
                     />
                   </div>
@@ -543,7 +548,7 @@ export default function PartnerEventForm({
                   className="mt-1.5 text-[11px]"
                   style={{ color: 'var(--app-text-soft)' }}
                 >
-                  {s.minPurchaseHint}
+                  {minPurchaseLocked ? s.minPurchaseLocked : s.minPurchaseHint}
                 </p>
               </div>
               {slotWarnings.map((w) => (

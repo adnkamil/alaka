@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { CalendarDays, MapPin, Plus } from 'lucide-react'
+import { CalendarDays, Eye, MapPin, Plus } from 'lucide-react'
 import { formatDateRange, isCalendarEventFinished } from '../../../lib/calendar'
 import { adminCalendarEventsQuery } from '../../../lib/queries'
 import { todayIsoDateInAppTimeZone } from '../../../lib/timezone'
@@ -247,10 +247,11 @@ function AdminEventListPage() {
                 <Link
                   to="/admin/event/$eventId"
                   params={{ eventId: event.id }}
-                  className="text-[13px] font-semibold no-underline"
-                  style={{ color: 'var(--app-accent)' }}
+                  className="app-icon-action"
+                  aria-label={`Detail ${event.name}`}
+                  title="Detail"
                 >
-                  Detail
+                  <Eye size={16} aria-hidden />
                 </Link>
               </div>
             ))}

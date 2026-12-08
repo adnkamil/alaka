@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Inbox, Package, Plus } from 'lucide-react'
+import { Inbox, Package, Pencil, Plus } from 'lucide-react'
 import UnderlineTabs from '../../../components/ui/UnderlineTabs'
 import { usePartnerT } from '../../../components/PartnerI18n'
 import Pagination from '../../../components/ui/Pagination'
@@ -451,10 +451,11 @@ function DesktopProductRow({
       <Link
         to="/partner/katalog/$id"
         params={{ id: product.id }}
-        className="text-[13px] font-semibold no-underline"
-        style={{ color: 'var(--app-accent)' }}
+        className="app-icon-action"
+        aria-label={c.edit}
+        title={c.edit}
       >
-        {c.edit}
+        <Pencil size={16} aria-hidden />
       </Link>
     </div>
   )

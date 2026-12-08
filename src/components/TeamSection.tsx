@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Lock, Mail, Plus, UserMinus, UserPlus, X } from 'lucide-react'
+import { Lock, Mail, Plus, UserMinus, UserPlus, X, XCircle } from 'lucide-react'
 import { useBackToClose } from '../lib/back-to-close'
 import { formatDate } from '../lib/format'
 import {
@@ -145,11 +145,12 @@ export default function TeamSection() {
                     setActionError(null)
                     setConfirming(member.id)
                   }}
-                  className="flex flex-shrink-0 items-center gap-1 text-xs font-semibold"
-                  style={{ color: 'var(--app-danger)' }}
+                  className="app-icon-action"
+                  data-tone="danger"
+                  aria-label={`Cabut akses ${member.email}`}
+                  title="Cabut akses admin"
                 >
-                  <UserMinus size={14} />
-                  Cabut
+                  <UserMinus size={16} aria-hidden />
                 </button>
               ))}
           </div>
@@ -218,11 +219,12 @@ export default function TeamSection() {
                   setActionError(null)
                   setConfirming(invitation.id)
                 }}
-                className="flex flex-shrink-0 items-center gap-1 text-xs font-semibold"
-                style={{ color: 'var(--app-danger)' }}
+                className="app-icon-action"
+                data-tone="danger"
+                aria-label={`Batalkan undangan ${invitation.email}`}
+                title="Batalkan undangan"
               >
-                <X size={14} />
-                Batalkan
+                <XCircle size={16} aria-hidden />
               </button>
             )}
           </div>

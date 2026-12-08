@@ -1,18 +1,16 @@
 import { createServerFn } from '@tanstack/react-start'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import {
-  MAX_DISCOUNT_TIERS,
-  sortDiscountTiers,
-  validateDiscountTiers,
-} from './invoice-discount'
+import { MAX_DISCOUNT_TIERS, sortDiscountTiers } from './invoice-discount'
 import type { DiscountTier } from './invoice-discount'
 import { requirePartner } from './partner-auth'
 import { partnerOwnsEvent } from './partner-event-queries'
 
 /**
- * Jenjang diskon tagihan per event. SETIAP handler wajib `requirePartner()` +
- * cek kepemilikan event. Bebas diubah kapan saja: tagihan yang sudah terbit
+ * Jenjang diskon tagihan per event. Disimpan lewat form Buat / Ubah event
+ * (`partner-event-functions.ts`); di sini hanya dibaca, untuk form Ubah event
+ * dan pratinjau di modal kirim tagihan. SETIAP handler wajib
+ * `requirePartner()` + cek kepemilikan event. Tagihan yang sudah terbit
  * menyimpan salinan jenjang yang dipakai, jadi tidak ikut berubah.
  */
 
@@ -51,33 +49,4 @@ export const getPartnerDiscountTiers = createServerFn({ method: 'GET' })
       .where(eq(calendarEvents.id, data.calendarEventId))
       .then((rows) => rows.at(0))
     return sortDiscountTiers(row?.tiers ?? [])
-  })
-
-export const setPartnerDiscountTiers = createServerFn({ method: 'POST' })
-  .validator(
-    z.object({
-      calendarEventId: idSchema,
-      tiers: discountTiersSchema,
-    }),
-  )
-  .handler(async ({ data }): Promise<Array<DiscountTier>> => {
-    const partner = await requirePartner()
-    if (!(await partnerOwnsEvent(partner.id, data.calendarEventId))) {
-      throw new Error('Event tidak ditemukan')
-    }
-    const problem = validateDiscountTiers(data.tiers)
-    if (problem) throw new Error(problem.message)
-    const tiers = sortDiscountTiers(data.tiers)
-    const { db } = await import('../db')
-    const { calendarEvents } = await import('../db/schema')
-    await db
-      .update(calendarEvents)
-      .set({ discountTiers: tiers, updatedAt: new Date() })
-      .where(
-        and(
-          eq(calendarEvents.id, data.calendarEventId),
-          eq(calendarEvents.partnerId, partner.id),
-        ),
-      )
-    return tiers
   })

@@ -76,7 +76,8 @@ const en = {
   infoOrders: 'Orders',
   infoPcsIn: (count: number) => `${count} pcs in`,
   infoOrdersIn: (count: number) => `${count} in`,
-  manageProductsCount: (count: number) => `Manage products (${count})`,
+  infoProducts: 'Products',
+  infoProductCount: (count: number) => `${count} products`,
   colJastiper: 'Jastiper',
   colSubmittedAt: 'Submitted at',
   colQueue: 'Queue',
@@ -132,7 +133,7 @@ const en = {
     intro:
       'Tiered discount for each invoice, counted from the invoice subtotal (after bundle prices). Only the highest tier reached applies. Jastipers only see the discount on the invoice.',
     empty: 'No discount. Add a tier to give one.',
-    formHint: 'Optional. You can change this later on the event page.',
+    formHint: 'Optional. Changes apply to new invoices only.',
     tierHeading: (n: number) => `Tier ${n}`,
     minSubtotal: 'Minimum subtotal (Rp)',
     type: 'Apply',
@@ -144,8 +145,6 @@ const en = {
     amount: 'Discount amount (Rp)',
     addTier: 'Add tier',
     removeTier: 'Remove tier',
-    save: 'Save discount',
-    saved: 'Discount saved. It applies to new invoices.',
   },
   slot: {
     title: 'Ordering slot',
@@ -161,12 +160,7 @@ const en = {
       'Applies to each jastiper’s first submission, counted after bundle pricing. Locked once the slot opens.',
     minPurchaseLocked: 'The slot has opened, so the minimum can no longer change.',
     createHint:
-      'Optional. Leave both times empty to let jastipers send orders anytime. You can change this later on the event page.',
-    save: 'Save slot',
-    saved: 'Slot settings saved.',
-    queue: 'Jastiper queue',
-    submitted: 'Submitted',
-    draft: 'Draft',
+      'Optional. Leave both times empty to let jastipers send orders anytime.',
   },
 }
 
@@ -244,7 +238,8 @@ const id: typeof en = {
   infoOrders: 'Pesanan',
   infoPcsIn: (count) => `${count} pcs masuk`,
   infoOrdersIn: (count) => `${count} masuk`,
-  manageProductsCount: (count) => `Kelola produk (${count})`,
+  infoProducts: 'Produk',
+  infoProductCount: (count) => `${count} produk`,
   colJastiper: 'Jastiper',
   colSubmittedAt: 'Waktu submit',
   colQueue: 'Urutan',
@@ -296,7 +291,7 @@ const id: typeof en = {
     intro:
       'Diskon bertahap untuk tiap tagihan, dihitung dari subtotal tagihan (setelah harga paket). Hanya jenjang tertinggi yang tercapai yang berlaku. Jastiper baru melihat diskonnya di tagihan.',
     empty: 'Belum ada diskon. Tambah jenjang untuk memberi diskon.',
-    formHint: 'Opsional. Bisa diubah nanti di halaman event.',
+    formHint: 'Opsional. Perubahan hanya berlaku untuk tagihan baru.',
     tierHeading: (n) => `Jenjang ${n}`,
     minSubtotal: 'Minimal belanja (Rp)',
     type: 'Terapkan',
@@ -308,8 +303,6 @@ const id: typeof en = {
     amount: 'Jumlah diskon (Rp)',
     addTier: 'Tambah jenjang',
     removeTier: 'Hapus jenjang',
-    save: 'Simpan diskon',
-    saved: 'Diskon disimpan. Berlaku untuk tagihan baru.',
   },
   slot: {
     title: 'Slot pemesanan',
@@ -325,12 +318,7 @@ const id: typeof en = {
       'Berlaku untuk submit pertama tiap jastiper, dihitung setelah harga paket. Terkunci saat slot dibuka.',
     minPurchaseLocked: 'Slot sudah dibuka, jadi minimal tidak bisa diubah.',
     createHint:
-      'Opsional. Kosongkan kedua waktu kalau jastiper boleh kirim pesanan kapan saja. Bisa diubah nanti di halaman event.',
-    save: 'Simpan slot',
-    saved: 'Pengaturan slot disimpan.',
-    queue: 'Antrean jastiper',
-    submitted: 'Pengajuan',
-    draft: 'Draft',
+      'Opsional. Kosongkan kedua waktu kalau jastiper boleh kirim pesanan kapan saja.',
   },
 }
 

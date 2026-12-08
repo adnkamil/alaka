@@ -10,6 +10,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChevronDown,
+  ChevronRight,
   Image as ImageIcon,
   MapPin,
   Package,
@@ -21,8 +22,6 @@ import InvoiceDetailModal from '../../../components/InvoiceDetailModal'
 import { createInvoice } from '../../../lib/invoice-functions'
 import { hasBankAccount } from '../../../lib/invoice-rules'
 import type { PartnerSubmitRow } from '../../../lib/partner-submit-list'
-import PartnerSlotSection from '../../../components/PartnerSlotSection'
-import PartnerDiscountSection from '../../../components/PartnerDiscountSection'
 import { computeInvoiceDiscount } from '../../../lib/invoice-discount'
 import { getPartnerDiscountTiers } from '../../../lib/partner-discount-functions'
 import PartnerRevenueCard from '../../../components/PartnerRevenueCard'
@@ -322,6 +321,31 @@ function NotSubmittedNote({
   )
 }
 
+/** Baris label–nilai kartu Info event (desktop dan HP). `children` = baris tambahan. */
+function EventInfoList({
+  items,
+  children,
+}: {
+  items: Array<{ label: string; value: string }>
+  children?: React.ReactNode
+}) {
+  return (
+    <dl className="flex flex-col text-[13px]">
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className="flex items-start justify-between gap-3 border-t py-2.5"
+          style={{ borderColor: 'var(--app-border)' }}
+        >
+          <dt style={{ color: 'var(--app-text-soft)' }}>{item.label}</dt>
+          <dd className="pm-num text-right font-bold">{item.value}</dd>
+        </div>
+      ))}
+      {children}
+    </dl>
+  )
+}
+
 function PartnerEventDetailPage() {
   const { id } = Route.useParams()
   const { data: event } = useSuspenseQuery(partnerEventQuery(id))
@@ -580,6 +604,16 @@ function PartnerEventDetailPage() {
   const status = partnerEventStatus(event, todayIsoDateInAppTimeZone())
   const showNoProducts = products.length === 0 && !event.isEnded
   const totalOrders = participants.reduce((sum, p) => sum + p.orderCount, 0)
+  // Baris info yang sama di desktop (sidebar) dan HP (tab Info).
+  const activityInfo = [
+    { label: d.infoJastiper, value: d.infoJoined(participants.length) },
+    {
+      label: d.infoOrders,
+      value: slotEnabled
+        ? d.infoPcsIn(revenue?.approvedPcs ?? 0)
+        : d.infoOrdersIn(totalOrders),
+    },
+  ]
 
   async function handleSetEnded(ended: boolean) {
     setBusy(true)
@@ -755,11 +789,22 @@ function PartnerEventDetailPage() {
 
         {tab === 'info' && (
           <section className="flex flex-col gap-3">
-            <PartnerSlotSection
-              calendarEventId={id}
-              eventEndDate={event.endDate ?? event.eventDate}
+            <PartnerRevenueCard
+              slotEnabled={revenue?.slotEnabled ?? false}
+              totalAmount={revenue?.totalAmount ?? 0}
+              invoiced={revenue?.invoiced}
+              waitingPcs={waitingPcs}
+              waitingSubmitCount={submitCounts.menunggu}
             />
-            <PartnerDiscountSection calendarEventId={id} />
+            <div className="app-card flex flex-col gap-3 p-5">
+              <p
+                className="text-[11px] font-bold uppercase tracking-wide"
+                style={{ color: 'var(--pm-gold)' }}
+              >
+                {d.eventInfo}
+              </p>
+              <EventInfoList items={activityInfo} />
+            </div>
             <div className="flex gap-2.5">
               <Link
                 to="/partner/event/ubah/$id"
@@ -1087,6 +1132,19 @@ function PartnerEventDetailPage() {
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <PartnerEventStatusBadge status={status} />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => (event.isEnded ? void handleSetEnded(false) : setConfirmEnd(true))}
+              className="app-btn-outline disabled:opacity-50"
+              style={{
+                minHeight: 44,
+                fontSize: 14,
+                color: event.isEnded ? undefined : 'var(--app-danger)',
+              }}
+            >
+              {event.isEnded ? d.reopen : d.endEvent}
+            </button>
             <Link
               to="/partner/event/ubah/$id"
               params={{ id }}
@@ -1138,52 +1196,31 @@ function PartnerEventDetailPage() {
                   className="h-[112px] w-full rounded-2xl object-cover"
                 />
               )}
-              <dl className="flex flex-col text-[13px]">
-                {[
+              <EventInfoList
+                items={[
                   { label: d.infoType, value: event.isOnline ? d.online : d.offline },
                   { label: d.infoDate, value: formatDateRange(event.eventDate, event.endDate) },
                   { label: d.infoLocation, value: event.location },
-                  { label: d.infoJastiper, value: d.infoJoined(participants.length) },
-                  {
-                    label: d.infoOrders,
-                    value: slotEnabled
-                      ? d.infoPcsIn(revenue?.approvedPcs ?? 0)
-                      : d.infoOrdersIn(totalOrders),
-                  },
-                ].map((item) => (
-                  <div key={item.label} className="flex items-start justify-between gap-3 border-t py-2.5" style={{ borderColor: 'var(--app-border)' }}>
-                    <dt style={{ color: 'var(--app-text-soft)' }}>{item.label}</dt>
-                    <dd className="pm-num text-right font-bold">{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[13px]" style={{ borderColor: 'var(--app-border)' }}>
-                <Link
-                  to="/partner/event/produk/$id"
-                  params={{ id }}
-                  className="inline-flex items-center gap-1.5 font-semibold no-underline"
-                  style={{ color: 'var(--app-accent)' }}
-                >
-                  <Package size={14} />
-                  {d.manageProductsCount(products.length)}
-                </Link>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => (event.isEnded ? void handleSetEnded(false) : setConfirmEnd(true))}
-                  className="font-semibold disabled:opacity-50"
-                  style={{ color: event.isEnded ? 'var(--app-accent)' : 'var(--app-danger)' }}
-                >
-                  {event.isEnded ? d.reopen : d.endEvent}
-                </button>
-              </div>
+                  ...activityInfo,
+                ]}
+              >
+                <div className="flex items-center justify-between gap-3 border-t py-2.5" style={{ borderColor: 'var(--app-border)' }}>
+                  <dt style={{ color: 'var(--app-text-soft)' }}>{d.infoProducts}</dt>
+                  <dd>
+                    <Link
+                      to="/partner/event/produk/$id"
+                      params={{ id }}
+                      aria-label={`${d.manageProducts}: ${d.infoProductCount(products.length)}`}
+                      className="pm-num inline-flex items-center gap-0.5 font-bold no-underline"
+                      style={{ color: 'var(--app-accent)' }}
+                    >
+                      {d.infoProductCount(products.length)}
+                      <ChevronRight size={16} />
+                    </Link>
+                  </dd>
+                </div>
+              </EventInfoList>
             </section>
-
-            <PartnerSlotSection
-              calendarEventId={id}
-              eventEndDate={event.endDate ?? event.eventDate}
-            />
-            <PartnerDiscountSection calendarEventId={id} />
           </aside>
 
           <div className="flex min-w-0 flex-col gap-4">

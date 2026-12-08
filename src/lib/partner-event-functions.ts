@@ -26,6 +26,7 @@ import {
 } from './partner-catalog-rules'
 import {
   EVENT_SORT_KEYS,
+  checkSlotChange,
   getPartnerEvent,
   insertPartnerEvent,
   listPartnerEvents,
@@ -94,6 +95,8 @@ const createSchema = partnerEventFieldsSchema
 const updateSchema = partnerEventFieldsSchema
   .extend({
     id: idSchema,
+    /** Slot pemesanan + minimal pembelian (kosong kedua waktu = tanpa slot). */
+    slot: slotWindowInputSchema,
     /** undefined = banner tidak diubah. */
     banner: z
       .union([bannerUploadSchema, z.object({ type: z.literal('remove') })])
@@ -189,7 +192,7 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
   .validator(updateSchema)
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    const { id, banner, catalogUrl, discountTiers, ...fields } = data
+    const { id, banner, catalogUrl, discountTiers, slot, ...fields } = data
     const catalog = checkedCatalogUrl(catalogUrl)
     const tiers = checkedDiscountTiers(discountTiers)
 
@@ -198,6 +201,8 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
     if (!(await partnerOwnsEvent(partner.id, id))) {
       throw new Error('Event tidak ditemukan')
     }
+    // Slot dicek sebelum banner disimpan: kalau ditolak, tidak ada yang berubah.
+    const slotChange = await checkSlotChange(id, slot, new Date())
 
     let bannerUpdatedAt: Date | null | undefined
     if (banner?.type === 'upload') {
@@ -217,8 +222,23 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
       bannerUpdatedAt,
       catalogUrl: catalog,
       discountTiers: tiers,
+      slot: slotChange,
     })
     if (!ok) throw new Error('Event tidak ditemukan')
+    // Minimal hanya berlaku di event beralur slot, jadi perubahan tanpa slot
+    // tidak diberitahukan.
+    if (slotChange.opensAt !== null) {
+      const { notifyMinPurchaseChanged } =
+        await import('./slot-notification-queries')
+      await notifyMinPurchaseChanged({
+        calendarEventId: id,
+        eventName: fields.name || slotChange.eventName,
+        previous: slotChange.previousMinPurchase,
+        next: slotChange.minPurchase,
+      }).catch((err) =>
+        console.error('[notifikasi] minimal pembelian gagal', err),
+      )
+    }
     return { id }
   })
 

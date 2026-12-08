@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, ilike, isNotNull, isNull, min, or, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { calendarEvents } from '../db/schema'
+import { calendarEvents, events } from '../db/schema'
+import { parseSlotWindowInput, validateSlotChange } from './event-slot'
+import { validateMinPurchaseChange } from './min-purchase'
 import { calendarBannerSrc } from './calendar'
 import { clampPage, pageOffset } from './pagination'
 import { todayIsoDateInAppTimeZone } from './timezone'
@@ -305,6 +307,74 @@ export async function insertPartnerEvent(input: {
   })
 }
 
+/** Slot yang sudah lolos pengecekan, siap disimpan. */
+export type CheckedSlotChange = {
+  opensAt: Date | null
+  closesAt: Date | null
+  minPurchase: number | null
+  /** Minimal pembelian sebelum diubah, untuk notifikasi jastiper. */
+  previousMinPurchase: number | null
+  eventName: string
+}
+
+/**
+ * Cek perubahan slot dan minimal pembelian dari form Ubah event, dengan aturan
+ * yang sama seperti sebelumnya: slot tidak bisa dimatikan atau dipersempit
+ * setelah ada pesanan terkirim, dan minimal terkunci setelah slot dibuka.
+ * Melempar Error kalau tidak boleh. Tidak menulis apa pun.
+ */
+export async function checkSlotChange(
+  calendarEventId: string,
+  slot: { opensAt: string; closesAt: string; minPurchase: number | null },
+  now: Date,
+): Promise<CheckedSlotChange> {
+  const { opensAt, closesAt } = parseSlotWindowInput(slot)
+  const [current, firstSubmit] = await Promise.all([
+    db
+      .select({
+        opensAt: calendarEvents.slotOpensAt,
+        closesAt: calendarEvents.slotClosesAt,
+        minPurchase: calendarEvents.minPurchaseAmount,
+        name: calendarEvents.name,
+      })
+      .from(calendarEvents)
+      .where(eq(calendarEvents.id, calendarEventId))
+      .then((rows) => rows.at(0)),
+    db
+      .select({ at: min(events.submittedAt) })
+      .from(events)
+      .where(eq(events.calendarEventId, calendarEventId))
+      .then((rows) => rows.at(0)),
+  ])
+  const changeProblem = validateSlotChange({
+    current: {
+      opensAt: current?.opensAt ?? null,
+      closesAt: current?.closesAt ?? null,
+    },
+    next: { opensAt, closesAt },
+    earliestSubmittedAt: firstSubmit?.at ?? null,
+  })
+  if (changeProblem) throw new Error(changeProblem)
+  // Minimal hanya berarti kalau slotnya diisi, sama dengan form Buat event.
+  const minPurchase = opensAt !== null ? slot.minPurchase : null
+  const previousMinPurchase =
+    current?.minPurchase == null ? null : Number(current.minPurchase)
+  const minProblem = validateMinPurchaseChange({
+    current: previousMinPurchase,
+    next: minPurchase,
+    storedOpensAt: current?.opensAt ?? null,
+    now,
+  })
+  if (minProblem) throw new Error(minProblem)
+  return {
+    opensAt,
+    closesAt,
+    minPurchase,
+    previousMinPurchase,
+    eventName: current?.name ?? '',
+  }
+}
+
 /**
  * Ubah event milik partner. `bannerUpdatedAt`: undefined = tidak diubah, null =
  * banner dihapus, Date = banner baru. Daftar brand yang dipamerkan sengaja
@@ -321,6 +391,8 @@ export async function updatePartnerEvent(input: {
   catalogUrl: string | null
   /** Jenjang diskon tagihan yang sudah divalidasi dan diurutkan. */
   discountTiers: Array<DiscountTier>
+  /** Slot yang sudah lolos `checkSlotChange`. */
+  slot: { opensAt: Date | null; closesAt: Date | null; minPurchase: number | null }
 }): Promise<boolean> {
   const rows = await db
     .update(calendarEvents)
@@ -334,6 +406,10 @@ export async function updatePartnerEvent(input: {
       bannerUpdatedAt: input.bannerUpdatedAt,
       catalogUrl: input.catalogUrl,
       discountTiers: input.discountTiers,
+      slotOpensAt: input.slot.opensAt,
+      slotClosesAt: input.slot.closesAt,
+      minPurchaseAmount:
+        input.slot.minPurchase === null ? null : String(input.slot.minPurchase),
       updatedAt: new Date(),
     })
     .where(

@@ -328,11 +328,12 @@ function CustomerCard({
       <button
         type="button"
         onClick={() => del.setConfirmOpen(true)}
-        className="flex items-center gap-1.5 self-start text-xs font-semibold"
-        style={{ color: 'var(--app-danger)' }}
+        className="app-icon-action self-end"
+        data-tone="danger"
+        aria-label={`Hapus brand ${user.brandName || user.name}`}
+        title="Hapus brand"
       >
-        <Trash2 size={13} />
-        Hapus brand
+        <Trash2 size={17} aria-hidden />
       </button>
       <DeleteBrandModal user={user} {...del} />
     </article>
@@ -390,10 +391,12 @@ function CustomerTableRow({
         <button
           type="button"
           onClick={() => del.setConfirmOpen(true)}
-          className="text-[13px] font-semibold"
-          style={{ color: 'var(--app-danger)' }}
+          className="app-icon-action"
+          data-tone="danger"
+          aria-label={`Hapus brand ${user.brandName || user.name}`}
+          title="Hapus brand"
         >
-          Hapus
+          <Trash2 size={16} aria-hidden />
         </button>
         <DeleteBrandModal user={user} {...del} />
       </td>

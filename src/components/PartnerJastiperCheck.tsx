@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, MessageCircle, Search } from 'lucide-react'
+import { ChevronDown, MessageCircle, Search, XCircle } from 'lucide-react'
 import Pagination from './ui/Pagination'
 import PartnerRowChip from './PartnerRowChip'
 import SubmitStatusBadge from './SubmitStatusBadge'
@@ -822,12 +822,14 @@ function SubmitBlock({
     canCancel && targets.length > 0 ? (
       <button
         type="button"
-        className="app-btn-outline shrink-0 whitespace-nowrap disabled:opacity-50"
-        style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+        className="app-icon-action"
+        data-tone="danger"
+        aria-label={`${c.cancelItem}: ${product}`}
+        title={c.cancelItem}
         disabled={cancelling}
         onClick={() => onCancel(product, pcs, targets)}
       >
-        {c.cancelItem}
+        <XCircle size={16} aria-hidden />
       </button>
     ) : null
   return (

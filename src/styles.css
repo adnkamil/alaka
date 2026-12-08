@@ -622,6 +622,65 @@ a {
   padding: 0.72rem 1rem;
 }
 
+/* Tombol aksi ikon di baris tabel; warna lewat data-tone. */
+.app-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--app-border);
+  background: transparent;
+  color: var(--app-accent);
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.app-icon-action:hover:not(:disabled) {
+  background: var(--app-accent-soft);
+}
+
+.app-icon-action[data-tone='danger'] {
+  color: var(--app-danger);
+}
+
+.app-icon-action[data-tone='danger']:hover:not(:disabled) {
+  background: var(--app-danger-soft);
+}
+
+.app-icon-action[data-tone='success'] {
+  color: var(--app-success);
+}
+
+.app-icon-action[data-tone='success']:hover:not(:disabled) {
+  background: var(--app-success-soft);
+}
+
+.app-icon-action:disabled {
+  opacity: 0.5;
+}
+
+.app-icon-action:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1023px) {
+  .app-icon-action {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+/* Varian kecil untuk baris padat (daftar barang pesanan). */
+.app-icon-action[data-size='sm'] {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.6rem;
+}
+
 .app-icon-tile {
   display: flex;
   align-items: center;
