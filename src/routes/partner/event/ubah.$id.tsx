@@ -5,17 +5,28 @@ import PartnerEventForm from '../../../components/PartnerEventForm'
 import { usePartnerT } from '../../../components/PartnerI18n'
 import type { PartnerEventFormValue } from '../../../components/PartnerEventForm'
 import { updateOwnPartnerEvent } from '../../../lib/partner-event-functions'
+import { getPartnerDiscountTiers } from '../../../lib/partner-discount-functions'
 import { partnerEventQuery } from '../../../lib/queries'
+
+/** Kunci sama dengan kartu Diskon di halaman event, jadi cache-nya dipakai bersama. */
+const discountTiersQuery = (calendarEventId: string) => ({
+  queryKey: ['partner-discount-tiers', calendarEventId],
+  queryFn: () => getPartnerDiscountTiers({ data: { calendarEventId } }),
+})
 
 export const Route = createFileRoute('/partner/event/ubah/$id')({
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(partnerEventQuery(params.id)),
+    Promise.all([
+      context.queryClient.ensureQueryData(partnerEventQuery(params.id)),
+      context.queryClient.ensureQueryData(discountTiersQuery(params.id)),
+    ]),
   component: EditPartnerEventPage,
 })
 
 function EditPartnerEventPage() {
   const { id } = Route.useParams()
   const { data: event } = useSuspenseQuery(partnerEventQuery(id))
+  const { data: discountTiers } = useSuspenseQuery(discountTiersQuery(id))
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const t = usePartnerT()
@@ -26,6 +37,9 @@ function EditPartnerEventPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['partner-events'] }),
       queryClient.invalidateQueries({ queryKey: ['partner-event', id] }),
+      queryClient.invalidateQueries({
+        queryKey: ['partner-discount-tiers', id],
+      }),
       queryClient.invalidateQueries({ queryKey: ['calendar-events'] }),
     ])
     await navigate({ to: '/partner/event/$id', params: { id } })
@@ -62,6 +76,7 @@ function EditPartnerEventPage() {
           isOnline: event.isOnline,
           description: event.description ?? '',
           catalogUrl: event.catalogUrl ?? '',
+          discountTiers,
         }}
         onSubmit={handleSubmit}
       />

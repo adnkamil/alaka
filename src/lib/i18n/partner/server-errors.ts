@@ -223,11 +223,27 @@ const EXACT: Record<string, string> = {
     'This action cannot be performed on this invoice.',
   'Cek dulu barang pengganti di submit ini sebelum menagih.':
     'Check the replacement items in this submission before invoicing.',
+
+  // Diskon tagihan
+  'Minimal belanja wajib diisi.': 'Minimum subtotal is required.',
+  'Minimal belanja tidak boleh sama dengan jenjang lain.':
+    'Minimum subtotal cannot be the same as another tier.',
+  'Persen diskon harus antara 1 dan 100.':
+    'Discount percent must be between 1 and 100.',
+  'Maksimum diskon harus lebih dari 0, atau kosongkan.':
+    'Maximum discount must be more than 0, or leave it empty.',
+  'Jumlah diskon wajib diisi.': 'Discount amount is required.',
+  'Jumlah diskon harus lebih kecil dari minimal belanja.':
+    'Discount amount must be less than the minimum subtotal.',
 }
 
 type Pattern = [RegExp, (...groups: Array<string>) => string]
 
 const PATTERNS: Array<Pattern> = [
+  [
+    /^Maksimal (\d+) jenjang diskon\.$/,
+    (n) => `At most ${n} discount tiers.`,
+  ],
   [
     /^Submit ke-(\d+) belum dicek, jadi belum bisa ditagih\.$/,
     (n) =>

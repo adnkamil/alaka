@@ -8,6 +8,7 @@ import type { Paged } from './pagination'
 import type { SortState } from './table-sort'
 import type { PartnerEventStatus } from './partner-event-rules'
 import type { CalendarEventFields } from './calendar-event-input'
+import type { DiscountTier } from './invoice-discount'
 
 /**
  * Event milik partner (baris `calendar_event` dengan `partner_id` terisi).
@@ -281,6 +282,8 @@ export async function insertPartnerEvent(input: {
     closesAt: Date | null
     minPurchase: number | null
   }
+  /** Jenjang diskon tagihan yang sudah divalidasi dan diurutkan. */
+  discountTiers: Array<DiscountTier>
 }) {
   await db.insert(calendarEvents).values({
     id: input.id,
@@ -298,6 +301,7 @@ export async function insertPartnerEvent(input: {
     slotClosesAt: input.slot.closesAt,
     minPurchaseAmount:
       input.slot.minPurchase === null ? null : String(input.slot.minPurchase),
+    discountTiers: input.discountTiers,
   })
 }
 
@@ -315,6 +319,8 @@ export async function updatePartnerEvent(input: {
   bannerUpdatedAt: Date | null | undefined
   /** Link katalog yang sudah divalidasi; null = hapus katalog. */
   catalogUrl: string | null
+  /** Jenjang diskon tagihan yang sudah divalidasi dan diurutkan. */
+  discountTiers: Array<DiscountTier>
 }): Promise<boolean> {
   const rows = await db
     .update(calendarEvents)
@@ -327,6 +333,7 @@ export async function updatePartnerEvent(input: {
       description: input.fields.description,
       bannerUpdatedAt: input.bannerUpdatedAt,
       catalogUrl: input.catalogUrl,
+      discountTiers: input.discountTiers,
       updatedAt: new Date(),
     })
     .where(

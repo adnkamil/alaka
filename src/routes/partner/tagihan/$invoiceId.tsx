@@ -205,7 +205,7 @@ function PartnerInvoiceDetailPage() {
             <section className="app-card overflow-hidden">
               <InvoiceLinesBySubmit
                 lines={d.lines}
-                total={{ pcs: d.totalPcs, amount: d.totalAmount }}
+                total={{ pcs: d.totalPcs, amount: d.totalAmount, discount: d.discount }}
               />
             </section>
                 </div>
@@ -261,6 +261,23 @@ function PartnerInvoiceDetailPage() {
                 className="mt-3 flex flex-col gap-2.5 border-t pt-3"
                 style={{ borderColor: 'var(--app-border)' }}
               >
+                {d.discount && (
+                  <>
+                    <Row label={iv.subtotal}>
+                      <span className="pm-num font-semibold">
+                        {formatRupiah(d.discount.subtotal)}
+                      </span>
+                    </Row>
+                    <Row label={iv.discountLabel(d.discount.tier)}>
+                      <span
+                        className="pm-num font-semibold"
+                        style={{ color: 'var(--app-success)' }}
+                      >
+                        −{formatRupiah(d.discount.amount)}
+                      </span>
+                    </Row>
+                  </>
+                )}
                 <Row label={iv.rowTotal}>
                   <span className="pm-num text-base font-bold">
                     {formatRupiah(d.totalAmount)}

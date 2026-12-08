@@ -170,6 +170,18 @@ export default function InvoiceDocument({ invoice: d }: { invoice: InvoiceDetail
             <dt>{iv.docTotalQty}</dt>
             <dd>{d.lines.reduce((n, l) => n + pcsOf(l), 0)} pcs</dd>
           </div>
+          {d.discount && (
+            <>
+              <div>
+                <dt>{iv.subtotal}</dt>
+                <dd>{formatRupiah(d.discount.subtotal)}</dd>
+              </div>
+              <div>
+                <dt>{iv.discountLabel(d.discount.tier)}</dt>
+                <dd>−{formatRupiah(d.discount.amount)}</dd>
+              </div>
+            </>
+          )}
           <div className="inv-grand">
             <dt>{iv.docTotalDue}</dt>
             <dd>{formatRupiah(d.totalAmount)}</dd>

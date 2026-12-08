@@ -456,6 +456,13 @@
       "when": 1796704259241,
       "tag": "0064_notification_invoice_id",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796714008112,
+      "tag": "0065_invoice_discount",
+      "breakpoints": true
     }
   ]
 }

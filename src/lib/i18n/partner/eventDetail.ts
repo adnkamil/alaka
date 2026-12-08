@@ -97,6 +97,9 @@ const en = {
   confirmSubmits: 'Submissions',
   confirmPcs: 'Pcs',
   confirmTotal: 'Total invoice',
+  confirmSubtotal: 'Subtotal',
+  confirmNoDiscount: (many: boolean): string =>
+    many ? 'No discount for these invoices' : 'No discount for this invoice',
   confirmRowSummary: (submits: number, pcs: number) =>
     `${submits} ${submits === 1 ? 'submission' : 'submissions'} · ${pcs} pcs`,
   sendConfirmTitleMany: (count: number) => `Send ${count} invoices?`,
@@ -123,6 +126,26 @@ const en = {
     waitingApproval: 'Waiting for approval',
     waitingValue: (pcs: number, submits: number) =>
       `${pcs} pcs · ${submits} submissions`,
+  },
+  discount: {
+    title: 'Invoice discount',
+    intro:
+      'Tiered discount for each invoice, counted from the invoice subtotal (after bundle prices). Only the highest tier reached applies. Jastipers only see the discount on the invoice.',
+    empty: 'No discount. Add a tier to give one.',
+    formHint: 'Optional. You can change this later on the event page.',
+    tierHeading: (n: number) => `Tier ${n}`,
+    minSubtotal: 'Minimum subtotal (Rp)',
+    type: 'Apply',
+    typePercent: 'Percentage',
+    typeFixed: 'Fixed amount',
+    percent: 'Discount percent (%)',
+    maxDiscount: 'Maximum discount (Rp)',
+    maxDiscountNone: 'No limit',
+    amount: 'Discount amount (Rp)',
+    addTier: 'Add tier',
+    removeTier: 'Remove tier',
+    save: 'Save discount',
+    saved: 'Discount saved. It applies to new invoices.',
   },
   slot: {
     title: 'Ordering slot',
@@ -241,6 +264,9 @@ const id: typeof en = {
   confirmSubmits: 'Jumlah submit',
   confirmPcs: 'Jumlah pcs',
   confirmTotal: 'Total tagihan',
+  confirmSubtotal: 'Subtotal',
+  confirmNoDiscount: (many) =>
+    many ? 'Tanpa diskon untuk tagihan-tagihan ini' : 'Tanpa diskon untuk tagihan ini',
   confirmRowSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs`,
   sendConfirmTitleMany: (count) => `Kirim ${count} tagihan?`,
   sendMany: (count) => `Kirim ${count} tagihan`,
@@ -264,6 +290,26 @@ const id: typeof en = {
     unpaid: 'Belum dibayar',
     waitingApproval: 'Menunggu persetujuan',
     waitingValue: (pcs, submits) => `${pcs} pcs · ${submits} submit`,
+  },
+  discount: {
+    title: 'Diskon tagihan',
+    intro:
+      'Diskon bertahap untuk tiap tagihan, dihitung dari subtotal tagihan (setelah harga paket). Hanya jenjang tertinggi yang tercapai yang berlaku. Jastiper baru melihat diskonnya di tagihan.',
+    empty: 'Belum ada diskon. Tambah jenjang untuk memberi diskon.',
+    formHint: 'Opsional. Bisa diubah nanti di halaman event.',
+    tierHeading: (n) => `Jenjang ${n}`,
+    minSubtotal: 'Minimal belanja (Rp)',
+    type: 'Terapkan',
+    typePercent: 'Persentase',
+    typeFixed: 'Nominal tetap',
+    percent: 'Persen diskon (%)',
+    maxDiscount: 'Maksimum diskon (Rp)',
+    maxDiscountNone: 'Tanpa batas',
+    amount: 'Jumlah diskon (Rp)',
+    addTier: 'Tambah jenjang',
+    removeTier: 'Hapus jenjang',
+    save: 'Simpan diskon',
+    saved: 'Diskon disimpan. Berlaku untuk tagihan baru.',
   },
   slot: {
     title: 'Slot pemesanan',

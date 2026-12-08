@@ -8,6 +8,7 @@ import {
   parsePaymentProofDataUrl,
 } from './payment-proof'
 import type { InvoiceStatus } from './invoice-rules'
+import type { DiscountTier } from './invoice-discount'
 import { partnerOwnsEvent } from './partner-event-queries'
 import { partnerLogoUrl } from './partner-logo-rules'
 
@@ -71,6 +72,11 @@ export type InvoiceDetail = InvoiceSummary & {
    * persetujuan. Null = bukan konteksnya.
    */
   pendingAdminFee: { percent: number; amount: number } | null
+  /**
+   * Diskon bertahap yang dipakai tagihan ini. Null = tanpa diskon. `subtotal`
+   * = jumlah baris sebelum diskon; `totalAmount` sudah dikurangi diskon.
+   */
+  discount: { subtotal: number; amount: number; tier: DiscountTier | null } | null
   /** Snapshot saat tagihan dibuat, bukan hitung ulang dari harga katalog. */
   lines: Array<{
     id: string
@@ -91,6 +97,8 @@ export const createInvoice = createServerFn({ method: 'POST' })
       submissionIds: z.array(idSchema).min(1).max(200),
       /** "Tagih apa adanya": isi paket yang ditolak dan belum diputuskan tidak diganti. */
       waiveBlocking: z.boolean().optional(),
+      /** Diskon event tidak dipakai untuk tagihan ini. */
+      noDiscount: z.boolean().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -106,6 +114,7 @@ export const createInvoice = createServerFn({ method: 'POST' })
         calendarEventId: data.calendarEventId,
         submissionIds: data.submissionIds,
         waiveBlocking: data.waiveBlocking,
+        noDiscount: data.noDiscount,
       }),
     )
   })
@@ -152,6 +161,9 @@ async function loadInvoiceDetail(invoiceId: string, scope: {
       number: invoices.number,
       status: invoices.status,
       totalAmount: invoices.totalAmount,
+      subtotalAmount: invoices.subtotalAmount,
+      discountAmount: invoices.discountAmount,
+      discountTier: invoices.discountTier,
       totalPcs: invoices.totalPcs,
       sentAt: invoices.sentAt,
       cancelledAt: invoices.cancelledAt,
@@ -258,6 +270,14 @@ async function loadInvoiceDetail(invoiceId: string, scope: {
           }
         : null,
     pendingAdminFee,
+    discount:
+      Number(invoice.discountAmount) > 0
+        ? {
+            subtotal: Number(invoice.subtotalAmount ?? invoice.totalAmount),
+            amount: Number(invoice.discountAmount),
+            tier: invoice.discountTier,
+          }
+        : null,
     lines: lines
       .map((l) => ({
         id: l.id,

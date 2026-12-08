@@ -2,6 +2,14 @@ import { mergeIdenticalLines, parseBundleLabel } from '../lib/invoice-rules'
 import { splitItemName } from '../lib/partner-item-label'
 import { formatRupiah } from '../lib/partner-product-rules'
 import { useOptionalPartnerI18n } from './PartnerI18n'
+import type { InvoiceDetail } from '../lib/invoice-functions'
+
+/** Baris total tagihan. `amount` sudah dikurangi diskon. */
+export type InvoiceLinesTotal = {
+  pcs: number
+  amount: number
+  discount?: InvoiceDetail['discount']
+}
 
 type Line = {
   id: string
@@ -102,7 +110,7 @@ export default function InvoiceLinesBySubmit({
 }: {
   lines: Array<Line>
   /** Kalau diisi, tampil sebagai baris terakhir tabel. */
-  total?: { pcs: number; amount: number }
+  total?: InvoiceLinesTotal
 }) {
   const iv = useOptionalPartnerI18n().t.invoice
   const rows = buildInvoiceRows(lines)
@@ -208,6 +216,26 @@ export default function InvoiceLinesBySubmit({
           </tbody>
           {total && (
             <tfoot className="font-bold">
+              {total.discount && (
+                <>
+                  <tr className="font-semibold">
+                    <td colSpan={5} className={`${cell} border-l-0`} style={border}>
+                      {iv.subtotal}
+                    </td>
+                    <td className={`${cell} pm-num whitespace-nowrap text-right`} style={border}>
+                      {formatRupiah(total.discount.subtotal)}
+                    </td>
+                  </tr>
+                  <tr className="font-semibold" style={{ color: 'var(--app-success)' }}>
+                    <td colSpan={5} className={`${cell} border-l-0`} style={border}>
+                      {iv.discountLabel(total.discount.tier)}
+                    </td>
+                    <td className={`${cell} pm-num whitespace-nowrap text-right`} style={border}>
+                      −{formatRupiah(total.discount.amount)}
+                    </td>
+                  </tr>
+                </>
+              )}
               <tr>
                 <td colSpan={4} className={`${cell} border-l-0`} style={border}>
                   {iv.linesTotal}
@@ -281,7 +309,7 @@ function InvoiceLinesCards({
   total,
 }: {
   rows: Array<InvoiceRow>
-  total?: { pcs: number; amount: number }
+  total?: InvoiceLinesTotal
 }) {
   const iv = useOptionalPartnerI18n().t.invoice
   const border = { borderColor: 'var(--app-border)' }
@@ -371,6 +399,25 @@ function InvoiceLinesCards({
           </ul>
         </section>
       ))}
+      {total?.discount && (
+        <div className="flex flex-col gap-1 border-t px-4 py-3 text-[13px]" style={border}>
+          <div className="flex items-baseline justify-between gap-3">
+            <span>{iv.subtotal}</span>
+            <span className="pm-num whitespace-nowrap">
+              {formatRupiah(total.discount.subtotal)}
+            </span>
+          </div>
+          <div
+            className="flex items-baseline justify-between gap-3"
+            style={{ color: 'var(--app-success)' }}
+          >
+            <span>{iv.discountLabel(total.discount.tier)}</span>
+            <span className="pm-num whitespace-nowrap">
+              −{formatRupiah(total.discount.amount)}
+            </span>
+          </div>
+        </div>
+      )}
       {total && (
         <div
           className="flex items-baseline justify-between gap-3 border-t px-4 py-3 font-bold"

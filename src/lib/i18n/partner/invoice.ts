@@ -1,4 +1,6 @@
 import type { InvoiceStatus } from '../../invoice-rules'
+import type { DiscountTier } from '../../invoice-discount'
+import { formatRupiah } from '../../partner-product-rules'
 
 /**
  * Tagihan partner: status, badge submit, daftar & rincian tagihan, modal,
@@ -120,6 +122,12 @@ const en = {
   linesQty: 'Qty',
   linesAmount: 'Amount',
   linesTotal: 'Total',
+  subtotal: 'Subtotal',
+  /** Nama baris diskon tagihan, dari jenjang yang dipakai. */
+  discountLabel: (tier: DiscountTier | null) =>
+    tier?.type === 'percent'
+      ? `Discount ${tier.percent}%${tier.maxDiscount !== null ? ` (max ${formatRupiah(tier.maxDiscount)})` : ''}`
+      : 'Discount',
   sizeOf: (size: string) => `Size ${size}`,
   submitHeading: (no: number) => `Submission #${no}`,
   bundleTag: 'Bundle',
@@ -280,6 +288,11 @@ const id: typeof en = {
   linesQty: 'Qty',
   linesAmount: 'Jumlah',
   linesTotal: 'Total',
+  subtotal: 'Subtotal',
+  discountLabel: (tier) =>
+    tier?.type === 'percent'
+      ? `Diskon ${String(tier.percent).replace('.', ',')}%${tier.maxDiscount !== null ? ` (maks ${formatRupiah(tier.maxDiscount)})` : ''}`
+      : 'Diskon',
   sizeOf: (size) => `Ukuran ${size}`,
   submitHeading: (no) => `Submit #${no}`,
   bundleTag: 'Paket',

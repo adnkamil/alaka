@@ -2,6 +2,7 @@
 // Aturan murni ada di `invoice-rules.ts`.
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import {
+  calendarEvents,
   eventSubmissions,
   events,
   invoiceLineItems,
@@ -27,6 +28,7 @@ import {
   validateInvoiceSelection,
 } from './invoice-rules'
 import { itemPriceRows } from './invoice-item-prices'
+import { computeInvoiceDiscount } from './invoice-discount'
 import { loadSubmissionPricing } from './submission-pricing-queries'
 import type { ItemPriceRow } from './invoice-item-prices'
 import { formatRupiah } from './partner-product-rules'
@@ -171,6 +173,8 @@ async function planInvoice(
     submissionIds: Array<string>
     /** "Tagih apa adanya": isi paket yang ditolak dan belum diputuskan dianggap tidak diganti. */
     waiveBlocking?: boolean
+    /** Partner mematikan diskon event untuk tagihan ini. */
+    noDiscount?: boolean
   },
 ) {
   const requestedIds = [...new Set(input.submissionIds)]
@@ -244,10 +248,22 @@ async function planInvoice(
     pricing,
   })
 
-  const totalAmount = subs.reduce(
+  const subtotal = subs.reduce(
     (s, x) => s + (billing.get(x.id)?.approvedAmount ?? 0),
     0,
   )
+  // Diskon bertahap dari subtotal seluruh tagihan, dengan jenjang event saat
+  // ini. Salinannya disimpan di tagihan, jadi perubahan jenjang sesudahnya
+  // tidak mengubah tagihan ini.
+  const eventRow = await tx
+    .select({ tiers: calendarEvents.discountTiers })
+    .from(calendarEvents)
+    .where(eq(calendarEvents.id, input.calendarEventId))
+    .then((rows) => rows.at(0))
+  const discount = computeInvoiceDiscount(subtotal, eventRow?.tiers ?? [], {
+    disabled: input.noDiscount,
+  })
+  const totalAmount = discount.total
   const totalPcs = subs.reduce((s, x) => s + (billing.get(x.id)?.approved ?? 0), 0)
 
   // Isi paket yang ditolak dan belum diputuskan. Hanya ada kalau
@@ -261,6 +277,7 @@ async function planInvoice(
     subs,
     billing,
     bundles,
+    discount,
     totalAmount,
     totalPcs,
     blockingHoles,
@@ -279,6 +296,8 @@ export async function createInvoiceTx(
     submissionIds: Array<string>
     /** "Tagih apa adanya": isi paket yang ditolak dan belum diputuskan tidak diganti. */
     waiveBlocking?: boolean
+    /** Partner mematikan diskon event untuk tagihan ini. */
+    noDiscount?: boolean
   },
 ): Promise<{ invoiceId: string; number: number }> {
   // Tanpa rekening, jastiper tidak tahu ke mana harus bayar.
@@ -295,8 +314,15 @@ export async function createInvoiceTx(
     throw new Error(BANK_REQUIRED_MESSAGE)
   }
 
-  const { subs, billing, bundles, totalAmount, totalPcs, blockingHoles } =
-    await planInvoice(tx, input)
+  const {
+    subs,
+    billing,
+    bundles,
+    discount,
+    totalAmount,
+    totalPcs,
+    blockingHoles,
+  } = await planInvoice(tx, input)
   const first = subs[0]
 
   // Barang yang ditolak dan belum diputuskan dicatat tidak diganti, supaya
@@ -316,6 +342,9 @@ export async function createInvoiceTx(
       eventId: first.eventId,
       brandId: first.brandId,
       totalAmount: totalAmount.toFixed(2),
+      subtotalAmount: discount.subtotal.toFixed(2),
+      discountAmount: discount.discount.toFixed(2),
+      discountTier: discount.tier,
       totalPcs,
     })
     .returning({ id: invoices.id, number: invoices.number })

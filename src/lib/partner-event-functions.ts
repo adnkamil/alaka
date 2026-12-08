@@ -15,6 +15,9 @@ import { listCalendarEventParticipants } from './calendar-join-queries'
 import { pageParamsSchema } from './pagination'
 import { parseSlotWindowInput } from './event-slot'
 import { slotWindowInputSchema } from './partner-slot-functions'
+import { discountTiersSchema } from './partner-discount-functions'
+import { sortDiscountTiers, validateDiscountTiers } from './invoice-discount'
+import type { DiscountTier } from './invoice-discount'
 import { sortParamSchema } from './table-sort'
 import { requirePartner } from './partner-auth'
 import {
@@ -57,6 +60,8 @@ const partnerEventFieldsSchema = calendarEventFieldsSchema
   .extend({
     // Link katalog event; kosong = tanpa katalog. Divalidasi ulang di handler.
     catalogUrl: z.string().max(CATALOG_URL_MAX_LENGTH + 500),
+    // Jenjang diskon tagihan; kosong = tanpa diskon. Divalidasi ulang di handler.
+    discountTiers: discountTiersSchema,
   })
 
 /** Link katalog dari form → nilai tersimpan (null = kosong); galat jadi pesan. */
@@ -64,6 +69,15 @@ function checkedCatalogUrl(input: string): string | null {
   const result = parseCatalogUrl(input)
   if (!result.ok) throw new Error(result.error)
   return result.url
+}
+
+/** Jenjang diskon dari form → urut naik; isian salah jadi pesan. */
+function checkedDiscountTiers(
+  tiers: Array<DiscountTier>,
+): Array<DiscountTier> {
+  const problem = validateDiscountTiers(tiers)
+  if (problem) throw new Error(problem.message)
+  return sortDiscountTiers(tiers)
 }
 
 const createSchema = partnerEventFieldsSchema
@@ -124,9 +138,11 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
   .validator(createSchema)
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    const { banner, catalogUrl, slot, ...fields } = data
-    // Cek link dan slot DULU, sebelum banner disimpan, supaya tidak ada file yatim.
+    const { banner, catalogUrl, slot, discountTiers, ...fields } = data
+    // Cek link, diskon, dan slot DULU, sebelum banner disimpan, supaya tidak
+    // ada file yatim.
     const catalog = checkedCatalogUrl(catalogUrl)
+    const tiers = checkedDiscountTiers(discountTiers)
     const slotWindow = slot
       ? parseSlotWindowInput(slot)
       : { opensAt: null, closesAt: null }
@@ -154,6 +170,7 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
         bannerUpdatedAt,
         catalogUrl: catalog,
         slot: { ...slotWindow, minPurchase },
+        discountTiers: tiers,
       })
       await notifyNewCalendarEvent({
         calendarEventId: id,
@@ -172,8 +189,9 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
   .validator(updateSchema)
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    const { id, banner, catalogUrl, ...fields } = data
+    const { id, banner, catalogUrl, discountTiers, ...fields } = data
     const catalog = checkedCatalogUrl(catalogUrl)
+    const tiers = checkedDiscountTiers(discountTiers)
 
     // Cek kepemilikan DULU, sebelum menyentuh storage: file banner berkunci id
     // event, jadi tanpa cek ini partner lain bisa menimpa banner event orang.
@@ -198,6 +216,7 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
       endDate: normalizeEndDate(fields.eventDate, fields.endDate),
       bannerUpdatedAt,
       catalogUrl: catalog,
+      discountTiers: tiers,
     })
     if (!ok) throw new Error('Event tidak ditemukan')
     return { id }

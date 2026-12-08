@@ -21,6 +21,7 @@ import {
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { EventBooth } from '../lib/event-booth'
 import type { FrozenPoolRule } from '../lib/submission-pricing'
+import type { DiscountTier } from '../lib/invoice-discount'
 import {
   PRO_DURATION_DAYS,
   PRO_PLAN_CODE,
@@ -1058,6 +1059,16 @@ export const calendarEvents = pgTable(
       scale: 2,
     }),
     /**
+     * Jenjang diskon tagihan event ini (lihat `lib/invoice-discount.ts`).
+     * Dihitung dari subtotal tiap tagihan saat dibuat; jastiper baru melihat
+     * diskonnya di tagihan. Bebas diubah kapan saja, hanya berlaku untuk
+     * tagihan baru. Kosong = tanpa diskon.
+     */
+    discountTiers: jsonb('discount_tiers')
+      .$type<Array<DiscountTier>>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /**
      * Brand yang dipamerkan di event ini, berupa nama bebas (mis. brand skincare
      * yang ikut bazar) — BUKAN relasi ke tabel `brands` (itu brand jastiper).
      */
@@ -1659,7 +1670,18 @@ export const invoices = pgTable(
       .notNull()
       .references(() => brands.id, { onDelete: 'restrict' }),
     status: invoiceStatusEnum().notNull().default('ditagih'),
+    /** Total yang dibayar jastiper: subtotal dikurangi diskon. */
     totalAmount: decimal('total_amount', { precision: 14, scale: 2 }).notNull(),
+    /**
+     * Jumlah baris tagihan sebelum diskon. Null = tagihan dibuat sebelum fitur
+     * diskon ada (subtotal = total).
+     */
+    subtotalAmount: decimal('subtotal_amount', { precision: 14, scale: 2 }),
+    discountAmount: decimal('discount_amount', { precision: 14, scale: 2 })
+      .notNull()
+      .default('0'),
+    /** Salinan jenjang diskon yang dipakai. Null = tanpa diskon. */
+    discountTier: jsonb('discount_tier').$type<DiscountTier>(),
     totalPcs: integer('total_pcs').notNull(),
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -1689,6 +1711,7 @@ export const invoices = pgTable(
     uniqueIndex('invoices_number_unique').on(table.number),
     index('invoices_calendar_event_idx').on(table.calendarEventId),
     index('invoices_brand_event_idx').on(table.brandId, table.eventId),
+    check('invoices_discount_nonneg', sql`${table.discountAmount} >= 0`),
     check(
       'invoices_admin_fee_pair',
       sql`(${table.adminFeePercent} is null) = (${table.adminFeeAmount} is null)`,

@@ -84,6 +84,7 @@ function NewPartnerEventPage() {
           isOnline: false,
           description: '',
           catalogUrl: '',
+          discountTiers: [],
         }}
         onSubmit={handleSubmit}
       />

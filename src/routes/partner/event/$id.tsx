@@ -22,6 +22,9 @@ import { createInvoice } from '../../../lib/invoice-functions'
 import { hasBankAccount } from '../../../lib/invoice-rules'
 import type { PartnerSubmitRow } from '../../../lib/partner-submit-list'
 import PartnerSlotSection from '../../../components/PartnerSlotSection'
+import PartnerDiscountSection from '../../../components/PartnerDiscountSection'
+import { computeInvoiceDiscount } from '../../../lib/invoice-discount'
+import { getPartnerDiscountTiers } from '../../../lib/partner-discount-functions'
 import PartnerRevenueCard from '../../../components/PartnerRevenueCard'
 import {
   NoJastiperState,
@@ -436,11 +439,30 @@ function PartnerEventDetailPage() {
     ? selectedGroups.filter((g) => !g.awaiting)
     : selectedGroups
   const singleWaive = !multiBrand && (selectedGroups.at(0)?.awaiting ?? false)
-  // Harga submit sudah dikunci, jadi total tagihan = jumlah harga submit.
+  // Jenjang diskon event, untuk pratinjau di modal kirim. Server menghitung
+  // ulang dengan jenjang terbaru saat tagihan dibuat.
+  const { data: discountTiers = [] } = useQuery({
+    queryKey: ['partner-discount-tiers', id],
+    queryFn: () => getPartnerDiscountTiers({ data: { calendarEventId: id } }),
+    enabled: selectMode,
+  })
+  // "Tanpa diskon" berlaku untuk tagihan yang dikirim dari modal ini.
+  const [noDiscount, setNoDiscount] = useState(false)
+  // Harga submit sudah dikunci, jadi subtotal tagihan = jumlah harga submit.
+  // Diskon dihitung per tagihan (per jastiper), bukan dari total semua.
+  const sendDiscounts = new Map(
+    sendGroups.map((g) => [
+      g.brandId,
+      computeInvoiceDiscount(g.amount, discountTiers, { disabled: noDiscount }),
+    ]),
+  )
+  const hasDiscountTiers = discountTiers.length > 0
   const sendTotals = {
     submits: sendGroups.reduce((n, g) => n + g.rows.length, 0),
     pcs: sendGroups.reduce((n, g) => n + g.pcs, 0),
-    amount: sendGroups.reduce((n, g) => n + g.amount, 0),
+    subtotal: sendGroups.reduce((n, g) => n + g.amount, 0),
+    discount: [...sendDiscounts.values()].reduce((n, x) => n + x.discount, 0),
+    amount: [...sendDiscounts.values()].reduce((n, x) => n + x.total, 0),
   }
   const toggleSelected = (submissionId: string) =>
     setSelected((prev) => {
@@ -507,6 +529,7 @@ function PartnerEventDetailPage() {
               calendarEventId: id,
               submissionIds: g.rows.map((r) => r.submissionId),
               waiveBlocking: singleWaive,
+              noDiscount,
             },
           })
           for (const r of g.rows) sentIds.add(r.submissionId)
@@ -532,6 +555,7 @@ function PartnerEventDetailPage() {
       )
       setSendProgress(null)
       setConfirmSend(false)
+      setNoDiscount(false)
     }
   }
   function refreshInvoiceData() {
@@ -735,6 +759,7 @@ function PartnerEventDetailPage() {
               calendarEventId={id}
               eventEndDate={event.endDate ?? event.eventDate}
             />
+            <PartnerDiscountSection calendarEventId={id} />
             <div className="flex gap-2.5">
               <Link
                 to="/partner/event/ubah/$id"
@@ -1158,6 +1183,7 @@ function PartnerEventDetailPage() {
               calendarEventId={id}
               eventEndDate={event.endDate ?? event.eventDate}
             />
+            <PartnerDiscountSection calendarEventId={id} />
           </aside>
 
           <div className="flex min-w-0 flex-col gap-4">
@@ -1390,7 +1416,17 @@ function PartnerEventDetailPage() {
                         {d.confirmRowSummary(g.rows.length, g.pcs)}
                       </span>
                     </span>
-                    <span className="pm-num shrink-0 font-semibold">{formatRupiah(g.amount)}</span>
+                    <span className="flex shrink-0 flex-col items-end">
+                      <span className="pm-num font-semibold">
+                        {formatRupiah(sendDiscounts.get(g.brandId)?.total ?? g.amount)}
+                      </span>
+                      {(sendDiscounts.get(g.brandId)?.discount ?? 0) > 0 && (
+                        <span className="pm-num text-xs" style={{ color: 'var(--app-success)' }}>
+                          {t.invoice.discountLabel(sendDiscounts.get(g.brandId)?.tier ?? null)}{' '}
+                          −{formatRupiah(sendDiscounts.get(g.brandId)?.discount ?? 0)}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 ))}
                 <li
@@ -1411,12 +1447,25 @@ function PartnerEventDetailPage() {
                 {[
                   [d.confirmSubmits, String(sendTotals.submits)],
                   [d.confirmPcs, String(sendTotals.pcs)],
+                  ...(sendTotals.discount > 0
+                    ? [[d.confirmSubtotal, formatRupiah(sendTotals.subtotal)]]
+                    : []),
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-3">
                     <dt style={{ color: 'var(--app-text-soft)' }}>{label}</dt>
                     <dd className="pm-num font-semibold">{value}</dd>
                   </div>
                 ))}
+                {sendTotals.discount > 0 && (
+                  <div className="flex justify-between gap-3" style={{ color: 'var(--app-success)' }}>
+                    <dt>
+                      {t.invoice.discountLabel(
+                        sendDiscounts.get(sendGroups.at(0)?.brandId ?? '')?.tier ?? null,
+                      )}
+                    </dt>
+                    <dd className="pm-num font-semibold">−{formatRupiah(sendTotals.discount)}</dd>
+                  </div>
+                )}
                 <div
                   className="flex justify-between gap-3 border-t pt-1.5"
                   style={{ borderColor: 'var(--app-border)' }}
@@ -1433,6 +1482,17 @@ function PartnerEventDetailPage() {
               >
                 {d.sendSkipped(skippedGroups.map((g) => g.brandName).join(', '))}
               </p>
+            )}
+            {hasDiscountTiers && (
+              <label className="mt-3 flex items-center gap-2 text-sm" style={{ color: 'var(--app-text)' }}>
+                <input
+                  type="checkbox"
+                  checked={noDiscount}
+                  onChange={(e) => setNoDiscount(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                {d.confirmNoDiscount(multiBrand)}
+              </label>
             )}
             <p className="mt-3">{d.sendConfirmNote}</p>
             {singleWaive && (
@@ -1462,7 +1522,10 @@ function PartnerEventDetailPage() {
         }
         loading={sendProgress !== null}
         onOk={handleSendInvoice}
-        onCancel={() => setConfirmSend(false)}
+        onCancel={() => {
+          setConfirmSend(false)
+          setNoDiscount(false)
+        }}
       />
       {openInvoiceId && (
         <InvoiceDetailModal
