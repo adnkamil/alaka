@@ -371,6 +371,7 @@ export async function createInvoiceTx(
     target: 'event',
     eventId: first.eventId,
     calendarEventId: input.calendarEventId,
+    invoiceId: invoice.id,
   })
 
   return { invoiceId: invoice.id, number: invoice.number }
@@ -429,6 +430,7 @@ export async function cancelInvoiceTx(
     target: 'event',
     eventId: invoice.eventId,
     calendarEventId: invoice.calendarEventId,
+    invoiceId: invoice.id,
   })
 }
 
@@ -510,6 +512,7 @@ export async function confirmInvoicePaidTx(
     target: 'event',
     eventId: invoice.eventId,
     calendarEventId: invoice.calendarEventId,
+    invoiceId: invoice.id,
   })
 }
 
@@ -541,5 +544,6 @@ export async function rejectInvoicePaymentTx(
     target: 'event',
     eventId: invoice.eventId,
     calendarEventId: invoice.calendarEventId,
+    invoiceId: invoice.id,
   })
 }

@@ -1,14 +1,18 @@
-# Rencana teknis: list per submit dan tagihan partner
+# List per submit dan tagihan partner
 
-Status: rencana, belum dikerjakan. Kerjakan per tahap, satu tahap selesai dan dicek user sebelum lanjut.
+Status: **selesai**, tahap 1–4 sudah jalan di kode. Dokumen ini awalnya rencana teknis.
+Ringkasan kondisi sekarang ada di bagian "Kondisi sekarang"; rencana per tahap disimpan
+di bawahnya sebagai arsip, dan bagian yang berbeda dari kenyataan sudah ditandai.
 
-## Aturan kerja (wajib)
+## Catatan kerja
 
 - **Jangan commit.** User yang commit sendiri.
-- Database: hanya DB lokal `jastip_dev` (`.env.local` → localhost). `pnpm db:generate` lalu `pnpm db:migrate` aman karena `drizzle.config.ts` membaca `.env.local` lebih dulu. **Jangan** pakai `db:migrate:neon*` dan jangan sentuh `.env.neon*.local`.
+- Migrasi: `pnpm db:generate` lalu `pnpm db:migrate` ke DB lokal (`.env.local` → localhost).
+  `db:migrate:neon-stg` (staging) dan `db:migrate:neon` (production) hanya dijalankan kalau user
+  memintanya, staging dulu. File `.env.neon*.local` tidak di-`source`: URL-nya memuat `&` tanpa kutip.
 - Sebelum mengubah file, ikuti `AGENTS.md`: `pnpm dlx @tanstack/intent@latest list` lalu load skill yang cocok (router / start / query).
-- Cek setelah tiap tahap: `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm test`.
-  Error yang **sudah ada sebelumnya** (bukan tanggung jawab tahap ini): `'tabs' is declared but never read` di `src/routes/partner/event/$id.tsx`, dan 9 error ESLint di `AddOrderSheet.tsx` / `events-functions.ts`.
+- Cek setelah perubahan: `pnpm exec tsc --noEmit` (harus bersih) dan `pnpm test`. `pnpm lint` masih
+  punya error lama di banyak file; cukup pastikan file yang diubah tidak menambah error.
 - Teks UI pakai Bahasa Indonesia, gaya yang sama dengan komponen sekitarnya (`app-card`, `app-badge`, `pm-num`, `pm-chip`, CSS var `--app-*`).
 - Data uji: event kalender **"testing 150 jastiper"** (`1abb3e50-189f-4d19-bdb6-e3c2fcc25fdd`), 150 jastiper dummy `dummy001@seed.local` … `dummy150@seed.local`, password `dummy123`.
 
@@ -17,7 +21,67 @@ Status: rencana, belum dikerjakan. Kerjakan per tahap, satu tahap selesai dan di
 1. Hanya submit yang **sudah dicek** (`event_submissions.stock_checked_at` terisi) yang bisa ditagih.
 2. Barang dari submit yang **sudah ditagih tidak boleh dibatalkan**. Jalan keluarnya: partner membatalkan tagihan dulu.
 3. **Unit tagih = satu submit utuh.** Tidak ada tagih sebagian barang dalam satu submit.
-4. Alur bayar (jastiper klik "sudah bayar" + upload bukti, tab Review pembayaran, tombol Lunas) = **tahap 4, dikerjakan nanti**.
+4. Alur bayar: jastiper klik "sudah bayar" + upload bukti, partner mengonfirmasi Lunas atau menolak (tahap 4).
+
+## Kondisi sekarang
+
+### File utama
+
+| Bagian | File |
+| --- | --- |
+| Aturan murni (status, transisi, nomor `INV-000123`, rekening wajib) | `src/lib/invoice-rules.ts` |
+| Logika tagihan (terima `tx`) | `src/lib/invoice-queries.ts` |
+| Server function | `src/lib/invoice-functions.ts` |
+| Paket lintas submit saat menagih | `src/lib/invoice-pooling-queries.ts`, `src/lib/partner-invoice-pooling.ts` |
+| List per submit (partner) | `src/lib/partner-submit-list.ts`, `src/routes/partner/event/$id.tsx` |
+| Bagi harga paket per submit | `allocateBundleBilling` di `src/lib/partner-billing.ts` |
+| Halaman tagihan partner | `src/routes/partner/tagihan/index.tsx`, `src/routes/partner/tagihan/$invoiceId.tsx` |
+| Halaman tagihan jastiper | `src/components/EventInvoicesSection.tsx` (tab Riwayat di Status event), `src/routes/_app/tagihan-partner.$invoiceId.tsx` |
+| Bukti bayar | `src/routes/api/invoice-proof/$id.ts` |
+
+### Status tagihan
+
+`ditagih` → (jastiper kirim bukti bayar) `menunggu_review` → (partner konfirmasi) `lunas`.
+Partner menolak bukti: `menunggu_review` → `ditagih`. Partner membatalkan: hanya dari `ditagih` → `dibatalkan`.
+Transisi dijaga `nextInvoiceStatus` dengan pesan error per kasus.
+
+### Yang berbeda dari rencana awal
+
+- **Partner wajib punya rekening** di Profil sebelum menagih (`BANK_REQUIRED_MESSAGE`).
+- **Paket lintas submit:** saat menagih, satuan dari submit-submit yang ditagih dipaketkan ulang
+  menurut aturan partner (`poolInvoiceBilling`), bukan sekadar menolak paket yang isinya terpecah.
+- **Harga dibekukan per submit**, bukan hanya per tagihan: `event_submissions.pricing_rules` (aturan
+  paket) dan tabel `submission_prices` (harga varian saat submit). Submit lama tanpa snapshot memakai harga terbaru.
+- **Snapshot baris tagihan** ada dua: `invoice_lines` (baris yang tampil di tagihan, isi paket digabung
+  jadi satu label) dan `invoice_line_items` (harga per barang, untuk kolom harga di halaman cek partner).
+- **Biaya admin** dipotong dari saldo partner saat tagihan dikonfirmasi lunas, dengan persen dari
+  `subscription_settings.admin_fee_percent`; disimpan di `invoices.admin_fee_percent` / `admin_fee_amount`.
+
+### Notifikasi
+
+Ke jastiper (`src/lib/invoice-queries.ts`), semuanya `kind: 'tagihan'` dan menyimpan `invoiceId`:
+
+| Kapan | Judul | Isi |
+| --- | --- | --- |
+| Tagihan dibuat | `Tagihan INV-000015: Rp 520.000` | `Submit ke-1, 2 · 13 pcs` |
+| Tagihan dibatalkan | `Tagihan INV-000015 dibatalkan` | Alasan pembatalan (kalau diisi) |
+| Pembayaran dikonfirmasi | `Tagihan INV-000015 lunas` | `Partner sudah mengonfirmasi pembayaranmu.` |
+| Bukti bayar ditolak | `Bukti bayar INV-000015 ditolak` | Alasan, atau `Kirim ulang bukti bayar yang jelas.` |
+
+- Diklik di halaman Notifikasi (`src/routes/_app/notifikasi.tsx`): kalau `invoiceId` terisi, langsung ke halaman
+  tagihan jastiper `/tagihan-partner/$invoiceId`. Kalau kosong, ke halaman event belanja (`eventId`).
+- `notifications.invoice_id` → `invoices.id` dengan `ON DELETE SET NULL`: tagihan yang hilang membuat klik jatuh
+  ke halaman event, bukan error.
+- Migrasi `0064_notification_invoice_id` mengisi notifikasi tagihan lama dari nomor `INV-…` di judulnya,
+  dicocokkan juga dengan `brand_id`. Nomor tagihan unik global (`invoices_number_unique`).
+
+Ke partner: saat jastiper mengirim bukti bayar, `notifyPartnerPaymentClaimed` mengirim
+`bukti_bayar` ("Bukti bayar INV-000015 masuk") dengan tautan ke `/partner/tagihan/$invoiceId`.
+
+## Rencana awal per tahap (arsip)
+
+Isi di bawah ditulis sebelum dikerjakan. Nomor baris di tabel fakta kode berasal dari saat itu dan
+bisa sudah bergeser. Untuk kondisi sekarang, lihat bagian di atas.
 
 ## Fakta kode yang perlu diketahui
 
@@ -35,12 +99,12 @@ Status: rencana, belum dikerjakan. Kerjakan per tahap, satu tahap selesai dan di
 | Pembatalan | `cancelSubmittedRow` di `src/lib/submit-queries.ts:657` | Hanya cek status `disetujui`. Belum ada kunci tagihan. |
 | Regroup paket | `src/lib/partner-paket-queries.ts` (~baris 220) | Satuan yang disetujui dari **submit berbeda** bisa digabung jadi satu paket. Komponen menyimpan `submissionId` asal masing-masing. **Satu paket bisa berisi komponen dari beberapa submit.** |
 | Rekap | `src/routes/partner/event/rekap.$id.tsx` | Search `status` memakai `PARTNER_STATUS_FILTERS` (`semua`/`draft`/`pengajuan`/`selesai`). |
-| Notifikasi | tabel `notifications` (`kind` varchar bebas, `target`, `eventId`) | Dipakai untuk memberi tahu jastiper. |
+| Notifikasi | tabel `notifications` (`kind` varchar bebas, `target`, `eventId`, `invoiceId`) | Dipakai untuk memberi tahu jastiper. `invoiceId` diisi untuk notifikasi tagihan. |
 | Format waktu | `formatWibDateTime` di `src/lib/event-slot.ts` | "9 Nov, 18.00 WIB". |
 
 ---
 
-## Tahap 1: list jastiper jadi satu baris per submit
+## Tahap 1 (selesai): list jastiper jadi satu baris per submit
 
 Tujuan: halaman event partner (tab Jastiper) menampilkan **satu baris per submit**, bukan per jastiper. Hanya berlaku untuk event yang memakai slot (`slotEnabled`). Event tanpa slot **tidak diubah** (tetap `PARTICIPANT_COLUMNS`).
 
@@ -154,7 +218,7 @@ Index (opsional tapi disarankan, migration baru lewat `pnpm db:generate`): `item
 
 ---
 
-## Tahap 2: detail jastiper jadi ringkasan gabungan
+## Tahap 2 (selesai): detail jastiper jadi ringkasan gabungan
 
 File: `src/routes/partner/event/jastiper.$id.$brandId.tsx`, `src/components/PartnerJastiperCheck.tsx`.
 
@@ -171,9 +235,9 @@ File: `src/routes/partner/event/jastiper.$id.$brandId.tsx`, `src/components/Part
 
 ---
 
-## Tahap 3: tagihan (invoice)
+## Tahap 3 (selesai): tagihan (invoice)
 
-**Sebelum mulai, tanyakan user:** di mana tagihan muncul untuk jastiper. Usulan default: section "Tagihan dari partner" di halaman event jastiper + notifikasi.
+Keputusan: tagihan tampil untuk jastiper di tab Riwayat halaman Status event (`EventInvoicesSection`), dengan halaman detail `/tagihan-partner/$invoiceId`, plus notifikasi.
 
 ### 3a. Skema (migration lewat `pnpm db:generate`)
 
@@ -237,7 +301,7 @@ File baru `src/lib/invoice-queries.ts` (logika, terima `tx`) dan `src/lib/invoic
 3. Semua submit harus milik **satu event jastiper** (satu brand) di calendar event ini, dan semuanya bisa ditagih. Kalau tidak, lempar error yang jelas.
 4. **Paket lintas submit:** kalau ada paket yang komponennya berasal dari submit yang dipilih *dan* submit lain yang belum dipilih, tolak dengan pesan "Paket X juga berisi barang dari Submit ke-N. Tagih bersama submit itu." Alasannya, harga paket hanya benar kalau semua isinya ditagih bersama.
 5. Hitung nominal dengan fungsi yang sama dengan tahap 1 (`allocateBundleBilling`), lalu tulis `invoices`, `invoice_submissions`, `invoice_lines` (snapshot).
-6. Notifikasi ke jastiper (`notifications`: `kind: 'tagihan'`, `brandId`, `eventId`, `target: 'event'`).
+6. Notifikasi ke jastiper (`notifications`: `kind: 'tagihan'`, `brandId`, `eventId`, `invoiceId`, `target: 'event'`). Lihat bagian "Notifikasi" di atas.
 
 **`cancelInvoice({ invoiceId, reason? })`**: hanya kalau `status = 'ditagih'`. Set `status = 'dibatalkan'`, `cancelledAt`, dan `releasedAt` pada semua `invoice_submissions`-nya. Kirim notifikasi ke jastiper.
 
@@ -270,9 +334,9 @@ Sesuai keputusan user di awal tahap 3. Minimal: daftar tagihan untuk event belan
 
 ---
 
-## Tahap 4 (nanti): pembayaran
+## Tahap 4 (selesai): pembayaran
 
-Hanya garis besar. Rinci saat akan dikerjakan.
+Garis besar dari rencana awal. Kondisi sekarang ada di bagian "Status tagihan" di atas.
 
 - Enum `invoice_status` + `menunggu_review`, `lunas`. Kolom `paidClaimedAt`, `paidConfirmedAt`, bukti bayar (pola upload mengikuti foto produk partner).
 - Jastiper: tombol "Sudah bayar" + upload bukti → `menunggu_review`.

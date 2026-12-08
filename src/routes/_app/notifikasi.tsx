@@ -80,6 +80,13 @@ function NotifikasiPage() {
       })
       return
     }
+    if (item.invoiceId) {
+      navigate({
+        to: '/tagihan-partner/$invoiceId',
+        params: { invoiceId: item.invoiceId },
+      })
+      return
+    }
     if (item.target === 'event' && item.eventId) {
       navigate({ to: '/events/$eventId', params: { eventId: item.eventId } })
       return

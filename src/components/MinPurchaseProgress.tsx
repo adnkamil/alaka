@@ -77,12 +77,6 @@ export default function MinPurchaseProgress({
           }}
         />
       </div>
-      <p className="mt-1.5 text-xs" style={{ color: 'var(--app-text-soft)' }}>
-        {met
-          ? 'Sudah memenuhi minimal untuk submit pertama.'
-          : `Kurang ${formatRupiah(shortfall)} lagi sebelum bisa submit.`}{' '}
-        Dihitung dari harga partner, paket dihitung sebagai paket.
-      </p>
       {unpricedPcs > 0 && (
         <p className="mt-1.5 text-xs" style={{ color: 'var(--app-warning)' }}>
           {unpricedPcs} pcs tidak ada di katalog partner dan tidak ikut

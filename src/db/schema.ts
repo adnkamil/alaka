@@ -1587,6 +1587,13 @@ export const notifications = pgTable(
      * (mis. `slot_dibuka:<eventId>`). Null = tanpa pengaman.
      */
     dedupKey: varchar('dedup_key'),
+    /**
+     * Tagihan partner yang dibuka saat notifikasi `tagihan` diklik. SET NULL:
+     * kalau tagihannya hilang, klik jatuh ke halaman event (`eventId`).
+     */
+    invoiceId: uuid('invoice_id').references((): AnyPgColumn => invoices.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

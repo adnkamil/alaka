@@ -51,6 +51,8 @@ export type NotificationItem = {
   calendarEventId: string | null
   /** Event belanja jastiper yang dituju (target 'event'). */
   eventId: string | null
+  /** Tagihan partner yang dibuka; didahulukan dari `eventId` kalau terisi. */
+  invoiceId: string | null
   createdAt: string
   isRead: boolean
 }
@@ -80,6 +82,7 @@ export const fetchNotifications = createServerFn({ method: 'GET' }).handler(
         target: notifications.target,
         calendarEventId: notifications.calendarEventId,
         eventId: notifications.eventId,
+        invoiceId: notifications.invoiceId,
         createdAt: notifications.createdAt,
         readAt: notificationReads.readAt,
       })
@@ -103,6 +106,7 @@ export const fetchNotifications = createServerFn({ method: 'GET' }).handler(
       target: asTarget(r.target),
       calendarEventId: r.calendarEventId,
       eventId: r.eventId,
+      invoiceId: r.invoiceId,
       createdAt: r.createdAt.toISOString(),
       isRead: r.readAt !== null,
     }))
