@@ -25,6 +25,13 @@ import {
   slotWindowWarnings,
 } from '../lib/event-slot'
 import { partnerProductPhotoUrl } from '../lib/partner-product-rules'
+import { validateDiscountTiers } from '../lib/invoice-discount'
+import type { DiscountTier } from '../lib/invoice-discount'
+import DiscountTiersEditor, {
+  draftsToTiers,
+  tiersToDrafts,
+} from './DiscountTiersEditor'
+import type { TierDraft } from './DiscountTiersEditor'
 import { PartnerProductPickerSheet } from './PartnerProductPicker'
 import { usePartnerI18n } from './PartnerI18n'
 import type { CalendarEventFormValue } from './CalendarEventForm'
@@ -32,9 +39,13 @@ import type { PartnerProductRow } from '../lib/partner-product-queries'
 
 const FORM_ID = 'partner-event-form'
 
-/** Nilai form event partner: isian event + link katalog (kosong = tanpa katalog). */
+/**
+ * Nilai form event partner: isian event + link katalog (kosong = tanpa
+ * katalog) + jenjang diskon tagihan (kosong = tanpa diskon).
+ */
 export type PartnerEventFormValue = CalendarEventFormValue & {
   catalogUrl: string
+  discountTiers: Array<DiscountTier>
 }
 
 type Initial = Omit<PartnerEventFormValue, 'banner' | 'exhibitors'>
@@ -61,11 +72,12 @@ interface PartnerEventFormProps {
    * Ubah event), bagian pilihan produk tidak tampil.
    */
   products?: ReadonlyArray<PartnerProductRow>
-  /**
-   * Tampilkan isian slot pemesanan + minimal pembelian (form Buat event).
-   * Ubah event mengatur slot lewat kartu Slot di halaman event.
-   */
+  /** Tampilkan isian slot pemesanan + minimal pembelian. */
   withSlot?: boolean
+  /** Slot tersimpan (form Ubah event). Tidak diisi = kosong (tanpa slot). */
+  initialSlot?: PartnerEventSlotValue
+  /** Slot sudah dibuka, jadi minimal pembelian tidak bisa diubah lagi. */
+  minPurchaseLocked?: boolean
   onSubmit: (
     value: PartnerEventFormValue,
     productIds: Array<string>,
@@ -114,6 +126,8 @@ export default function PartnerEventForm({
   cancelEventId,
   products,
   withSlot = false,
+  initialSlot,
+  minPurchaseLocked = false,
   onSubmit,
 }: PartnerEventFormProps) {
   const fileInput = useRef<HTMLInputElement>(null)
@@ -124,10 +138,19 @@ export default function PartnerEventForm({
   const [isOnline, setIsOnline] = useState(initialValue.isOnline)
   const [description, setDescription] = useState(initialValue.description)
   const [catalogUrl, setCatalogUrl] = useState(initialValue.catalogUrl)
-  const [slotOpensAt, setSlotOpensAt] = useState('')
-  const [slotClosesAt, setSlotClosesAt] = useState('')
+  const [discountRows, setDiscountRows] = useState<Array<TierDraft>>(() =>
+    tiersToDrafts(initialValue.discountTiers),
+  )
+  // Baris jenjang yang salah saat simpan (urutan isian).
+  const [discountErrorIndex, setDiscountErrorIndex] = useState<number | null>(
+    null,
+  )
+  const [slotOpensAt, setSlotOpensAt] = useState(initialSlot?.opensAt ?? '')
+  const [slotClosesAt, setSlotClosesAt] = useState(initialSlot?.closesAt ?? '')
   // Hanya digit; kosong = tanpa minimal.
-  const [minPurchase, setMinPurchase] = useState('')
+  const [minPurchase, setMinPurchase] = useState(
+    initialSlot?.minPurchase ? String(initialSlot.minPurchase) : '',
+  )
   const [bannerDataUrl, setBannerDataUrl] = useState<string | null>(null)
   // Banner tersimpan dihapus (dikirim sebagai `remove` saat simpan).
   const [removeBanner, setRemoveBanner] = useState(false)
@@ -166,6 +189,13 @@ export default function PartnerEventForm({
       setError(translateError(catalog.error))
       return
     }
+    const discountTiers = draftsToTiers(discountRows)
+    const discountProblem = validateDiscountTiers(discountTiers)
+    if (discountProblem) {
+      setDiscountErrorIndex(discountProblem.index)
+      setError(translateError(discountProblem.message))
+      return
+    }
     if (withSlot) {
       try {
         parseSlotWindowInput({ opensAt: slotOpensAt, closesAt: slotClosesAt })
@@ -185,6 +215,7 @@ export default function PartnerEventForm({
           isOnline,
           description: description.trim(),
           catalogUrl: catalogUrl.trim(),
+          discountTiers,
           exhibitors: [],
           banner: bannerDataUrl
             ? { type: 'upload', dataUrl: bannerDataUrl }
@@ -210,6 +241,7 @@ export default function PartnerEventForm({
 
   const iconStyle = { color: 'var(--app-text-soft)' }
   const s = t.eventDetail.slot
+  const d = t.eventDetail.discount
   const noSlot = slotOpensAt === '' && slotClosesAt === ''
   const slotWarnings = withSlot
     ? slotWindowWarnings({
@@ -507,7 +539,7 @@ export default function PartnerEventForm({
                         )
                       }
                       placeholder={s.minPurchaseNone}
-                      disabled={noSlot}
+                      disabled={noSlot || minPurchaseLocked}
                       className="app-input pl-10 disabled:opacity-60"
                     />
                   </div>
@@ -516,7 +548,7 @@ export default function PartnerEventForm({
                   className="mt-1.5 text-[11px]"
                   style={{ color: 'var(--app-text-soft)' }}
                 >
-                  {s.minPurchaseHint}
+                  {minPurchaseLocked ? s.minPurchaseLocked : s.minPurchaseHint}
                 </p>
               </div>
               {slotWarnings.map((w) => (
@@ -530,6 +562,26 @@ export default function PartnerEventForm({
               ))}
             </div>
           )}
+
+          <div className="order-3 flex flex-col gap-3.5 lg:gap-4">
+            <div>
+              <h2 className="pm-display text-base">{d.title}</h2>
+              <p
+                className="mt-1 text-[11px]"
+                style={{ color: 'var(--app-text-soft)' }}
+              >
+                {d.intro} {d.formHint}
+              </p>
+            </div>
+            <DiscountTiersEditor
+              rows={discountRows}
+              onChange={(next) => {
+                setDiscountErrorIndex(null)
+                setDiscountRows(next)
+              }}
+              errorIndex={discountErrorIndex}
+            />
+          </div>
         </div>
 
         <div className="contents lg:col-start-2 lg:row-start-2 lg:flex lg:flex-col lg:gap-5">

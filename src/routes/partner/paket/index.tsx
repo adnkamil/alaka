@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Layers, Plus } from 'lucide-react'
+import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import Pagination from '../../../components/ui/Pagination'
 import { usePartnerI18n, usePartnerT } from '../../../components/PartnerI18n'
@@ -200,26 +200,25 @@ function PartnerPaketPage() {
                     {b.perPcs(rule.minQty)}
                   </span>
                 </p>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex justify-end gap-2">
                   <Link
                     to="/partner/paket/$id"
                     params={{ id: rule.id }}
-                    className="app-btn-outline no-underline"
-                    style={{ minHeight: 40, fontSize: 13 }}
+                    className="app-icon-action"
+                    aria-label={b.edit}
+                    title={b.edit}
                   >
-                    {b.edit}
+                    <Pencil size={17} aria-hidden />
                   </Link>
                   <button
                     type="button"
-                    className="app-btn-outline"
-                    style={{
-                      minHeight: 40,
-                      fontSize: 13,
-                      color: 'var(--app-danger)',
-                    }}
+                    className="app-icon-action"
+                    data-tone="danger"
+                    aria-label={b.delete}
+                    title={b.delete}
                     onClick={() => handleDelete(rule.id, rule.name)}
                   >
-                    {b.delete}
+                    <Trash2 size={17} aria-hidden />
                   </button>
                 </div>
               </div>
@@ -288,22 +287,25 @@ function PartnerPaketPage() {
                 <div>
                   <StatusBadge active={rule.isActive} />
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
                   <Link
                     to="/partner/paket/$id"
                     params={{ id: rule.id }}
-                    className="text-[13px] font-semibold no-underline"
-                    style={{ color: 'var(--app-accent)' }}
+                    className="app-icon-action"
+                    aria-label={b.edit}
+                    title={b.edit}
                   >
-                    {b.edit}
+                    <Pencil size={16} aria-hidden />
                   </Link>
                   <button
                     type="button"
-                    className="text-[13px] font-semibold"
-                    style={{ color: 'var(--app-danger)' }}
+                    className="app-icon-action"
+                    data-tone="danger"
+                    aria-label={b.delete}
+                    title={b.delete}
                     onClick={() => handleDelete(rule.id, rule.name)}
                   >
-                    {b.delete}
+                    <Trash2 size={16} aria-hidden />
                   </button>
                 </div>
               </div>

@@ -1,4 +1,6 @@
 import type { InvoiceStatus } from '../../invoice-rules'
+import type { DiscountTier } from '../../invoice-discount'
+import { formatRupiah } from '../../partner-product-rules'
 
 /**
  * Tagihan partner: status, badge submit, daftar & rincian tagihan, modal,
@@ -59,7 +61,9 @@ const en = {
     url: string
   }) =>
     `Hi ${p.brand}, here is invoice ${p.number} from ${p.partner} for ${p.amount}. Details and transfer info are available here: ${p.url}`,
-  sendWa: 'Send to jastiper via WhatsApp',
+  sendWa: 'Send via WhatsApp',
+  linesSummary: (submits: number, pcs: number) =>
+    `${submits} ${submits === 1 ? 'submission' : 'submissions'} · ${pcs} pcs`,
   print: 'Print invoice',
   rowJastiper: 'Jastiper',
   rowEvent: 'Event',
@@ -120,6 +124,12 @@ const en = {
   linesQty: 'Qty',
   linesAmount: 'Amount',
   linesTotal: 'Total',
+  subtotal: 'Subtotal',
+  /** Nama baris diskon tagihan, dari jenjang yang dipakai. */
+  discountLabel: (tier: DiscountTier | null) =>
+    tier?.type === 'percent'
+      ? `Discount ${tier.percent}%${tier.maxDiscount !== null ? ` (max ${formatRupiah(tier.maxDiscount)})` : ''}`
+      : 'Discount',
   sizeOf: (size: string) => `Size ${size}`,
   submitHeading: (no: number) => `Submission #${no}`,
   bundleTag: 'Bundle',
@@ -144,6 +154,7 @@ const en = {
   docDate: (date: string) => `Date: ${date}`,
   docIssuedTo: 'Issued to',
   docEvent: 'Event',
+  docColSubmit: 'Submission',
   docSubmits: (list: string) => `Submission ${list}`,
   docBundle: (name: string) => `Bundle · ${name}`,
   docTransferInfo: 'Payment transfer info',
@@ -224,7 +235,8 @@ const id: typeof en = {
   viewPacking: 'Daftar packing',
   waMessage: (p) =>
     `Halo ${p.brand}, berikut tagihan ${p.number} dari ${p.partner} sebesar ${p.amount}. Rincian dan info transfer bisa dilihat di sini: ${p.url}`,
-  sendWa: 'Kirim ke jastiper via WhatsApp',
+  sendWa: 'Kirim via WhatsApp',
+  linesSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs`,
   print: 'Cetak invoice',
   rowJastiper: 'Jastiper',
   rowEvent: 'Event',
@@ -280,6 +292,11 @@ const id: typeof en = {
   linesQty: 'Qty',
   linesAmount: 'Jumlah',
   linesTotal: 'Total',
+  subtotal: 'Subtotal',
+  discountLabel: (tier) =>
+    tier?.type === 'percent'
+      ? `Diskon ${String(tier.percent).replace('.', ',')}%${tier.maxDiscount !== null ? ` (maks ${formatRupiah(tier.maxDiscount)})` : ''}`
+      : 'Diskon',
   sizeOf: (size) => `Ukuran ${size}`,
   submitHeading: (no) => `Submit #${no}`,
   bundleTag: 'Paket',
@@ -302,6 +319,7 @@ const id: typeof en = {
   docDate: (date) => `Tanggal: ${date}`,
   docIssuedTo: 'Diterbitkan untuk',
   docEvent: 'Event',
+  docColSubmit: 'Submit',
   docSubmits: (list) => `Submit ${list}`,
   docBundle: (name) => `Paket · ${name}`,
   docTransferInfo: 'Info transfer pembayaran',

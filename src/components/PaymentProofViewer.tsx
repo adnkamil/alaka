@@ -8,6 +8,8 @@ interface PaymentProofViewerProps {
   src: string
   label?: string
   className?: string
+  /** Tampil sebagai tombol ikon tabel (`app-icon-action`); label jadi tooltip. */
+  iconOnly?: boolean
 }
 
 /**
@@ -21,21 +23,35 @@ export default function PaymentProofViewer({
   src,
   label,
   className = 'mt-3 flex items-center gap-1.5 text-xs font-semibold',
+  iconOnly = false,
 }: PaymentProofViewerProps) {
   const [open, setOpen] = useState(false)
   const iv = useOptionalPartnerI18n().t.invoice
+  const text = label ?? iv.proofView
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={className}
-        style={{ color: 'var(--app-accent)' }}
-      >
-        <ImageIcon size={14} />
-        {label ?? iv.proofView}
-      </button>
+      {iconOnly ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="app-icon-action"
+          aria-label={text}
+          title={text}
+        >
+          <ImageIcon size={16} aria-hidden />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={className}
+          style={{ color: 'var(--app-accent)' }}
+        >
+          <ImageIcon size={14} />
+          {text}
+        </button>
+      )}
       {open && <ProofLightbox src={src} onClose={() => setOpen(false)} />}
     </>
   )

@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ChevronLeft, Search } from 'lucide-react'
+import { ChevronLeft, Pencil, Search, X } from 'lucide-react'
 import FilterSelect from '../../../components/ui/FilterSelect'
 import {
   adjustPartnerCredit,
@@ -127,11 +127,12 @@ function AdminPartnerCreditPage() {
                 ) : (
                   <button
                     type="button"
-                    className="app-btn-outline"
-                    style={{ minHeight: 36, fontSize: 12 }}
+                    className="app-icon-action self-end"
+                    aria-label={`Koreksi saldo ${row.name}`}
+                    title="Koreksi saldo"
                     onClick={() => setAdjustingId(row.id)}
                   >
-                    Koreksi saldo
+                    <Pencil size={17} aria-hidden />
                   </button>
                 )}
               </article>
@@ -186,12 +187,17 @@ function AdminPartnerCreditPage() {
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          className="app-btn-outline whitespace-nowrap"
-                          style={{ minHeight: 36, fontSize: 12 }}
+                          className="app-icon-action"
                           aria-expanded={adjustingId === row.id}
+                          aria-label={`${adjustingId === row.id ? 'Tutup koreksi' : 'Koreksi saldo'} ${row.name}`}
+                          title={adjustingId === row.id ? 'Tutup' : 'Koreksi saldo'}
                           onClick={() => toggleAdjust(row.id)}
                         >
-                          {adjustingId === row.id ? 'Tutup' : 'Koreksi'}
+                          {adjustingId === row.id ? (
+                            <X size={16} aria-hidden />
+                          ) : (
+                            <Pencil size={16} aria-hidden />
+                          )}
                         </button>
                       </td>
                     </tr>

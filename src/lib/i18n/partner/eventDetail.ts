@@ -7,6 +7,7 @@ const en = {
   filterReady: 'Ready to invoice',
   filterBilled: 'Invoiced',
   filterReview: 'Payment review',
+  filterPaid: 'Paid',
   filterLabel: 'Submission filter',
   replacementTitle:
     'The jastiper replaced rejected items. Only the replacements need checking, and this submission is checked before the regular queue.',
@@ -29,6 +30,7 @@ const en = {
   sendInvoice: 'Send invoice',
   orderRecap: 'Order Recap',
   eventAnalysis: 'Event Analysis',
+  reports: 'Reports',
   online: 'Online',
   offline: 'Offline',
   contentTabs: 'Event content',
@@ -76,7 +78,8 @@ const en = {
   infoOrders: 'Orders',
   infoPcsIn: (count: number) => `${count} pcs in`,
   infoOrdersIn: (count: number) => `${count} in`,
-  manageProductsCount: (count: number) => `Manage products (${count})`,
+  infoProducts: 'Products',
+  infoProductCount: (count: number) => `${count} products`,
   colJastiper: 'Jastiper',
   colSubmittedAt: 'Submitted at',
   colQueue: 'Queue',
@@ -97,6 +100,9 @@ const en = {
   confirmSubmits: 'Submissions',
   confirmPcs: 'Pcs',
   confirmTotal: 'Total invoice',
+  confirmSubtotal: 'Subtotal',
+  confirmNoDiscount: (many: boolean): string =>
+    many ? 'No discount for these invoices' : 'No discount for this invoice',
   confirmRowSummary: (submits: number, pcs: number) =>
     `${submits} ${submits === 1 ? 'submission' : 'submissions'} · ${pcs} pcs`,
   sendConfirmTitleMany: (count: number) => `Send ${count} invoices?`,
@@ -124,6 +130,24 @@ const en = {
     waitingValue: (pcs: number, submits: number) =>
       `${pcs} pcs · ${submits} submissions`,
   },
+  discount: {
+    title: 'Invoice discount',
+    intro:
+      'Tiered discount for each invoice, counted from the invoice subtotal (after bundle prices). Only the highest tier reached applies. Jastipers only see the discount on the invoice.',
+    empty: 'No discount. Add a tier to give one.',
+    formHint: 'Optional. Changes apply to new invoices only.',
+    tierHeading: (n: number) => `Tier ${n}`,
+    minSubtotal: 'Minimum subtotal (Rp)',
+    type: 'Apply',
+    typePercent: 'Percentage',
+    typeFixed: 'Fixed amount',
+    percent: 'Discount percent (%)',
+    maxDiscount: 'Maximum discount (Rp)',
+    maxDiscountNone: 'No limit',
+    amount: 'Discount amount (Rp)',
+    addTier: 'Add tier',
+    removeTier: 'Remove tier',
+  },
   slot: {
     title: 'Ordering slot',
     intro:
@@ -138,12 +162,7 @@ const en = {
       'Applies to each jastiper’s first submission, counted after bundle pricing. Locked once the slot opens.',
     minPurchaseLocked: 'The slot has opened, so the minimum can no longer change.',
     createHint:
-      'Optional. Leave both times empty to let jastipers send orders anytime. You can change this later on the event page.',
-    save: 'Save slot',
-    saved: 'Slot settings saved.',
-    queue: 'Jastiper queue',
-    submitted: 'Submitted',
-    draft: 'Draft',
+      'Optional. Leave both times empty to let jastipers send orders anytime.',
   },
 }
 
@@ -154,6 +173,7 @@ const id: typeof en = {
   filterReady: 'Siap ditagih',
   filterBilled: 'Sudah ditagih',
   filterReview: 'Review pembayaran',
+  filterPaid: 'Lunas',
   filterLabel: 'Filter submit',
   replacementTitle:
     'Jastiper mengganti barang yang ditolak. Hanya barang penggantinya yang perlu dicek, dan submit ini dicek lebih dulu dari antrean biasa.',
@@ -175,6 +195,7 @@ const id: typeof en = {
   sendInvoice: 'Kirim tagihan',
   orderRecap: 'Rekap Orderan',
   eventAnalysis: 'Analisa Event',
+  reports: 'Laporan',
   online: 'Online',
   offline: 'Offline',
   contentTabs: 'Isi event',
@@ -221,7 +242,8 @@ const id: typeof en = {
   infoOrders: 'Pesanan',
   infoPcsIn: (count) => `${count} pcs masuk`,
   infoOrdersIn: (count) => `${count} masuk`,
-  manageProductsCount: (count) => `Kelola produk (${count})`,
+  infoProducts: 'Produk',
+  infoProductCount: (count) => `${count} produk`,
   colJastiper: 'Jastiper',
   colSubmittedAt: 'Waktu submit',
   colQueue: 'Urutan',
@@ -241,6 +263,9 @@ const id: typeof en = {
   confirmSubmits: 'Jumlah submit',
   confirmPcs: 'Jumlah pcs',
   confirmTotal: 'Total tagihan',
+  confirmSubtotal: 'Subtotal',
+  confirmNoDiscount: (many) =>
+    many ? 'Tanpa diskon untuk tagihan-tagihan ini' : 'Tanpa diskon untuk tagihan ini',
   confirmRowSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs`,
   sendConfirmTitleMany: (count) => `Kirim ${count} tagihan?`,
   sendMany: (count) => `Kirim ${count} tagihan`,
@@ -265,6 +290,24 @@ const id: typeof en = {
     waitingApproval: 'Menunggu persetujuan',
     waitingValue: (pcs, submits) => `${pcs} pcs · ${submits} submit`,
   },
+  discount: {
+    title: 'Diskon tagihan',
+    intro:
+      'Diskon bertahap untuk tiap tagihan, dihitung dari subtotal tagihan (setelah harga paket). Hanya jenjang tertinggi yang tercapai yang berlaku. Jastiper baru melihat diskonnya di tagihan.',
+    empty: 'Belum ada diskon. Tambah jenjang untuk memberi diskon.',
+    formHint: 'Opsional. Perubahan hanya berlaku untuk tagihan baru.',
+    tierHeading: (n) => `Jenjang ${n}`,
+    minSubtotal: 'Minimal belanja (Rp)',
+    type: 'Terapkan',
+    typePercent: 'Persentase',
+    typeFixed: 'Nominal tetap',
+    percent: 'Persen diskon (%)',
+    maxDiscount: 'Maksimum diskon (Rp)',
+    maxDiscountNone: 'Tanpa batas',
+    amount: 'Jumlah diskon (Rp)',
+    addTier: 'Tambah jenjang',
+    removeTier: 'Hapus jenjang',
+  },
   slot: {
     title: 'Slot pemesanan',
     intro:
@@ -279,12 +322,7 @@ const id: typeof en = {
       'Berlaku untuk submit pertama tiap jastiper, dihitung setelah harga paket. Terkunci saat slot dibuka.',
     minPurchaseLocked: 'Slot sudah dibuka, jadi minimal tidak bisa diubah.',
     createHint:
-      'Opsional. Kosongkan kedua waktu kalau jastiper boleh kirim pesanan kapan saja. Bisa diubah nanti di halaman event.',
-    save: 'Simpan slot',
-    saved: 'Pengaturan slot disimpan.',
-    queue: 'Antrean jastiper',
-    submitted: 'Pengajuan',
-    draft: 'Draft',
+      'Opsional. Kosongkan kedua waktu kalau jastiper boleh kirim pesanan kapan saja.',
   },
 }
 

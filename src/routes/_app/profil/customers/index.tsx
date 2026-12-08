@@ -168,20 +168,21 @@ function CustomersPage() {
                   address: customer.address ?? '',
                 })
               }
-              className="rounded-full p-1.5"
-              style={{ color: 'var(--app-text-mute)' }}
-              aria-label="Edit customer"
+              className="app-icon-action"
+              aria-label={`Ubah customer ${customer.name}`}
+              title="Ubah customer"
             >
-              <Pencil size={16} />
+              <Pencil size={16} aria-hidden />
             </button>
             <button
               type="button"
               onClick={() => setDeletingId(customer.id)}
-              className="rounded-full p-1.5"
-              style={{ color: 'var(--app-danger)' }}
-              aria-label="Hapus customer"
+              className="app-icon-action"
+              data-tone="danger"
+              aria-label={`Hapus customer ${customer.name}`}
+              title="Hapus customer"
             >
-              <Trash2 size={16} />
+              <Trash2 size={16} aria-hidden />
             </button>
           </div>
         ))}

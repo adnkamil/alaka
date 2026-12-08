@@ -35,21 +35,21 @@ export default function PartnerRevenueCard({
   const soft = { color: 'var(--app-text-soft)' }
   const r = usePartnerT().eventDetail.revenue
   const eyebrow = (
-    <p
-      className="text-[11px] font-bold uppercase tracking-wide"
-      style={{ color: 'var(--pm-gold)' }}
-    >
+    <h2 className="text-[14px] font-bold" style={{ color: 'var(--app-text)' }}>
       {slotEnabled ? r.totalBilled : r.totalRevenue}
-    </p>
+    </h2>
   )
+  // Rp 0 tidak diberi warna aksen: angka kosong bukan fokus, keterangannya yang penting.
+  const amountColor = (amount: number) =>
+    amount > 0 ? 'var(--app-accent-strong)' : 'var(--app-text-mute)'
 
   if (!slotEnabled) {
     return (
-      <section className="app-card flex flex-col gap-3 p-5">
+      <section className="app-card flex flex-col gap-2 p-5">
         {eyebrow}
         <p
           className="pm-num text-[30px] font-bold leading-tight"
-          style={{ color: 'var(--app-accent-strong)' }}
+          style={{ color: amountColor(totalAmount) }}
         >
           {formatRupiah(totalAmount)}
         </p>
@@ -87,12 +87,12 @@ export default function PartnerRevenueCard({
   ].filter((row) => row.bucket.count > 0)
 
   return (
-    <section className="app-card flex flex-col gap-3 p-5">
+    <section className="app-card flex flex-col gap-2 p-5">
       {eyebrow}
       <div>
         <p
           className="pm-num text-[30px] font-bold leading-tight"
-          style={{ color: 'var(--app-accent-strong)' }}
+          style={{ color: amountColor(total) }}
         >
           {formatRupiah(total)}
         </p>

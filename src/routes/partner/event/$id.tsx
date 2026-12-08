@@ -10,6 +10,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChevronDown,
+  ChevronRight,
   Image as ImageIcon,
   MapPin,
   Package,
@@ -21,7 +22,8 @@ import InvoiceDetailModal from '../../../components/InvoiceDetailModal'
 import { createInvoice } from '../../../lib/invoice-functions'
 import { hasBankAccount } from '../../../lib/invoice-rules'
 import type { PartnerSubmitRow } from '../../../lib/partner-submit-list'
-import PartnerSlotSection from '../../../components/PartnerSlotSection'
+import { computeInvoiceDiscount } from '../../../lib/invoice-discount'
+import { getPartnerDiscountTiers } from '../../../lib/partner-discount-functions'
 import PartnerRevenueCard from '../../../components/PartnerRevenueCard'
 import {
   NoJastiperState,
@@ -114,31 +116,28 @@ function submitPcs(row: PartnerSubmitRow): number {
   return row.checked ? row.pcs.approved : row.pcs.approved + row.pcs.pending
 }
 
-/** Inisial dari nama brand, mis. "Mici Shop" → "MS". */
-function initialsOf(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return '?'
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
-  return (words[0][0] + words[1][0]).toUpperCase()
-}
-
-type SubmitFilter = 'semua' | 'menunggu' | 'siap' | 'ditagih' | 'review'
+type SubmitFilter =
+  | 'menunggu'
+  | 'siap'
+  | 'ditagih'
+  | 'review'
+  | 'lunas'
 
 const SUBMIT_FILTERS: Array<SubmitFilter> = [
-  'semua',
   'menunggu',
   'siap',
   'ditagih',
   'review',
+  'lunas',
 ]
 
 /** Filter submit → filter status halaman Rekap Orderan. */
 const SUBMIT_FILTER_REKAP: Record<SubmitFilter, PartnerStatusFilter> = {
-  semua: 'semua',
   menunggu: 'pengajuan',
   siap: 'selesai',
   ditagih: 'selesai',
   review: 'selesai',
+  lunas: 'selesai',
 }
 
 /** Bisa dipilih untuk ditagih: siap, atau menunggu keputusan (ditagih apa adanya). */
@@ -196,11 +195,9 @@ function ReplacementTag({ row }: { row: PartnerSubmitRow }) {
   )
 }
 
-/** Submit milik filter ini? "Semua" memuat semuanya, termasuk yang tanpa tagihan. */
+/** Submit milik filter ini? */
 function matchesFilter(row: PartnerSubmitRow, filter: SubmitFilter) {
   switch (filter) {
-    case 'semua':
-      return true
     case 'menunggu':
       return row.invoiceState === 'menunggu_dicek'
     case 'siap':
@@ -211,9 +208,16 @@ function matchesFilter(row: PartnerSubmitRow, filter: SubmitFilter) {
         row.invoiceState === 'menunggu_keputusan'
       )
     case 'ditagih':
-      return row.invoiceState === 'sudah_ditagih'
+      // Yang sedang direview atau sudah lunas punya tab sendiri.
+      return (
+        row.invoiceState === 'sudah_ditagih' &&
+        row.invoice?.status !== 'menunggu_review' &&
+        row.invoice?.status !== 'lunas'
+      )
     case 'review':
       return row.invoice?.status === 'menunggu_review'
+    case 'lunas':
+      return row.invoice?.status === 'lunas'
   }
 }
 
@@ -266,11 +270,11 @@ function SubmitFilterChips({
   const t = usePartnerT()
   const d = t.eventDetail
   const labels: Record<SubmitFilter, string> = {
-    semua: d.filterAll,
     menunggu: d.filterWaiting,
     siap: d.filterReady,
     ditagih: d.filterBilled,
     review: d.filterReview,
+    lunas: d.filterPaid,
   }
   return (
     <UnderlineTabs
@@ -319,6 +323,31 @@ function NotSubmittedNote({
   )
 }
 
+/** Baris label–nilai kartu Info event (desktop dan HP). `children` = baris tambahan. */
+function EventInfoList({
+  items,
+  children,
+}: {
+  items: Array<{ label: string; value: string }>
+  children?: React.ReactNode
+}) {
+  return (
+    <dl className="flex flex-col text-[13px]">
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className="flex items-start justify-between gap-3 border-t py-2.5"
+          style={{ borderColor: 'var(--app-border)' }}
+        >
+          <dt style={{ color: 'var(--app-text-soft)' }}>{item.label}</dt>
+          <dd className="pm-num text-right font-bold">{item.value}</dd>
+        </div>
+      ))}
+      {children}
+    </dl>
+  )
+}
+
 function PartnerEventDetailPage() {
   const { id } = Route.useParams()
   const { data: event } = useSuspenseQuery(partnerEventQuery(id))
@@ -351,7 +380,7 @@ function PartnerEventDetailPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [participantSearch, setParticipantSearch] = useState('')
-  const [submitFilter, setSubmitFilter] = useState<SubmitFilter>(search.filter ?? 'semua')
+  const [submitFilter, setSubmitFilter] = useState<SubmitFilter>(search.filter ?? 'menunggu')
   const { data: queue = [] } = useQuery({
     queryKey: ['partner-slot-queue', id],
     queryFn: () => getPartnerSlotQueue({ data: { calendarEventId: id } }),
@@ -367,11 +396,11 @@ function PartnerEventDetailPage() {
   const submitRows = submitList?.rows ?? []
   const notSubmitted = submitList?.notSubmitted ?? []
   const submitCounts: Record<SubmitFilter, number> = {
-    semua: submitRows.length,
     menunggu: submitRows.filter((r) => matchesFilter(r, 'menunggu')).length,
     siap: submitRows.filter((r) => matchesFilter(r, 'siap')).length,
     ditagih: submitRows.filter((r) => matchesFilter(r, 'ditagih')).length,
     review: submitRows.filter((r) => matchesFilter(r, 'review')).length,
+    lunas: submitRows.filter((r) => matchesFilter(r, 'lunas')).length,
   }
   // Ringkasan pcs untuk kartu pendapatan, dihitung dari baris yang sama dengan
   // tab "Siap ditagih" dan "Menunggu" supaya angkanya selalu cocok.
@@ -436,11 +465,30 @@ function PartnerEventDetailPage() {
     ? selectedGroups.filter((g) => !g.awaiting)
     : selectedGroups
   const singleWaive = !multiBrand && (selectedGroups.at(0)?.awaiting ?? false)
-  // Harga submit sudah dikunci, jadi total tagihan = jumlah harga submit.
+  // Jenjang diskon event, untuk pratinjau di modal kirim. Server menghitung
+  // ulang dengan jenjang terbaru saat tagihan dibuat.
+  const { data: discountTiers = [] } = useQuery({
+    queryKey: ['partner-discount-tiers', id],
+    queryFn: () => getPartnerDiscountTiers({ data: { calendarEventId: id } }),
+    enabled: selectMode,
+  })
+  // "Tanpa diskon" berlaku untuk tagihan yang dikirim dari modal ini.
+  const [noDiscount, setNoDiscount] = useState(false)
+  // Harga submit sudah dikunci, jadi subtotal tagihan = jumlah harga submit.
+  // Diskon dihitung per tagihan (per jastiper), bukan dari total semua.
+  const sendDiscounts = new Map(
+    sendGroups.map((g) => [
+      g.brandId,
+      computeInvoiceDiscount(g.amount, discountTiers, { disabled: noDiscount }),
+    ]),
+  )
+  const hasDiscountTiers = discountTiers.length > 0
   const sendTotals = {
     submits: sendGroups.reduce((n, g) => n + g.rows.length, 0),
     pcs: sendGroups.reduce((n, g) => n + g.pcs, 0),
-    amount: sendGroups.reduce((n, g) => n + g.amount, 0),
+    subtotal: sendGroups.reduce((n, g) => n + g.amount, 0),
+    discount: [...sendDiscounts.values()].reduce((n, x) => n + x.discount, 0),
+    amount: [...sendDiscounts.values()].reduce((n, x) => n + x.total, 0),
   }
   const toggleSelected = (submissionId: string) =>
     setSelected((prev) => {
@@ -507,6 +555,7 @@ function PartnerEventDetailPage() {
               calendarEventId: id,
               submissionIds: g.rows.map((r) => r.submissionId),
               waiveBlocking: singleWaive,
+              noDiscount,
             },
           })
           for (const r of g.rows) sentIds.add(r.submissionId)
@@ -532,6 +581,7 @@ function PartnerEventDetailPage() {
       )
       setSendProgress(null)
       setConfirmSend(false)
+      setNoDiscount(false)
     }
   }
   function refreshInvoiceData() {
@@ -556,6 +606,16 @@ function PartnerEventDetailPage() {
   const status = partnerEventStatus(event, todayIsoDateInAppTimeZone())
   const showNoProducts = products.length === 0 && !event.isEnded
   const totalOrders = participants.reduce((sum, p) => sum + p.orderCount, 0)
+  // Baris info yang sama di desktop (sidebar) dan HP (tab Info).
+  const activityInfo = [
+    { label: d.infoJastiper, value: d.infoJoined(participants.length) },
+    {
+      label: d.infoOrders,
+      value: slotEnabled
+        ? d.infoPcsIn(revenue?.approvedPcs ?? 0)
+        : d.infoOrdersIn(totalOrders),
+    },
+  ]
 
   async function handleSetEnded(ended: boolean) {
     setBusy(true)
@@ -731,10 +791,19 @@ function PartnerEventDetailPage() {
 
         {tab === 'info' && (
           <section className="flex flex-col gap-3">
-            <PartnerSlotSection
-              calendarEventId={id}
-              eventEndDate={event.endDate ?? event.eventDate}
+            <PartnerRevenueCard
+              slotEnabled={revenue?.slotEnabled ?? false}
+              totalAmount={revenue?.totalAmount ?? 0}
+              invoiced={revenue?.invoiced}
+              waitingPcs={waitingPcs}
+              waitingSubmitCount={submitCounts.menunggu}
             />
+            <div className="app-card flex flex-col gap-3 p-5">
+              <h2 className="text-[14px] font-bold" style={{ color: 'var(--app-text)' }}>
+                {d.eventInfo}
+              </h2>
+              <EventInfoList items={activityInfo} />
+            </div>
             <div className="flex gap-2.5">
               <Link
                 to="/partner/event/ubah/$id"
@@ -966,12 +1035,6 @@ function PartnerEventDetailPage() {
                           className="flex min-w-0 flex-1 items-center gap-3 no-underline"
                           style={{ color: 'inherit' }}
                         >
-                          <span
-                            className="pm-display flex size-10 shrink-0 items-center justify-center rounded-full text-sm"
-                            style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                          >
-                            {initialsOf(row.brandName)}
-                          </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold">{row.brandName}</p>
                             <p className="truncate text-xs" style={{ color: 'var(--app-text-soft)' }}>
@@ -1008,12 +1071,6 @@ function PartnerEventDetailPage() {
                             className="flex min-w-0 flex-1 items-center gap-3 no-underline"
                             style={{ color: 'inherit' }}
                           >
-                            <span
-                              className="pm-display flex size-10 shrink-0 items-center justify-center rounded-full text-sm"
-                              style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                            >
-                              {initialsOf(row.brandName ?? '')}
-                            </span>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold">{name}</p>
                               <p className="truncate text-xs" style={{ color: 'var(--app-text-soft)' }}>
@@ -1062,6 +1119,19 @@ function PartnerEventDetailPage() {
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <PartnerEventStatusBadge status={status} />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => (event.isEnded ? void handleSetEnded(false) : setConfirmEnd(true))}
+              className="app-btn-outline disabled:opacity-50"
+              style={{
+                minHeight: 44,
+                fontSize: 14,
+                color: event.isEnded ? undefined : 'var(--app-danger)',
+              }}
+            >
+              {event.isEnded ? d.reopen : d.endEvent}
+            </button>
             <Link
               to="/partner/event/ubah/$id"
               params={{ id }}
@@ -1074,28 +1144,7 @@ function PartnerEventDetailPage() {
         </header>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-          <aside className="flex flex-col gap-5 lg:order-last lg:sticky lg:top-6">
-            <div className="grid grid-cols-2 gap-3">
-              <Link
-                to="/partner/event/rekap/$id"
-                params={{ id }}
-                search={{ status: rekapStatus }}
-                className="app-btn-outline w-full no-underline"
-                style={{ minHeight: 44, fontSize: 14, padding: '0 12px' }}
-              >
-                {d.orderRecap}
-              </Link>
-              <Link
-                to="/partner/event/analisa/$id"
-                params={{ id }}
-                className="app-btn-outline inline-flex w-full items-center justify-center gap-1.5 no-underline"
-                style={{ minHeight: 44, fontSize: 14, padding: '0 12px' }}
-              >
-                <ChartColumn size={16} />
-                {d.eventAnalysis}
-              </Link>
-            </div>
-
+          <aside className="flex flex-col gap-4 lg:order-last lg:sticky lg:top-6">
             <PartnerRevenueCard
               slotEnabled={revenue?.slotEnabled ?? false}
               totalAmount={revenue?.totalAmount ?? 0}
@@ -1104,8 +1153,32 @@ function PartnerEventDetailPage() {
               waitingSubmitCount={submitCounts.menunggu}
             />
 
-            <section className="app-card flex flex-col gap-4 p-5">
-              <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--pm-gold)' }}>{d.eventInfo}</p>
+            {/* Laporan = navigasi ke halaman lain, jadi baris tautan (motif sama
+                dengan baris "Produk"), bukan tombol yang setara dengan aksi event. */}
+            <nav aria-label={d.reports} className="app-card flex flex-col px-2 py-2">
+              <Link
+                to="/partner/event/rekap/$id"
+                params={{ id }}
+                search={{ status: rekapStatus }}
+                className="pm-row-link pa-focus"
+              >
+                <Package size={18} aria-hidden style={{ color: 'var(--pm-gold)' }} />
+                <span className="flex-1">{d.orderRecap}</span>
+                <ChevronRight size={16} aria-hidden style={{ color: 'var(--app-text-mute)' }} />
+              </Link>
+              <Link
+                to="/partner/event/analisa/$id"
+                params={{ id }}
+                className="pm-row-link pa-focus"
+              >
+                <ChartColumn size={18} aria-hidden style={{ color: 'var(--pm-gold)' }} />
+                <span className="flex-1">{d.eventAnalysis}</span>
+                <ChevronRight size={16} aria-hidden style={{ color: 'var(--app-text-mute)' }} />
+              </Link>
+            </nav>
+
+            <section className="app-card flex flex-col gap-3 p-5">
+              <h2 className="text-[14px] font-bold" style={{ color: 'var(--app-text)' }}>{d.eventInfo}</h2>
               {event.bannerSrc && (
                 <img
                   src={event.bannerSrc}
@@ -1113,51 +1186,31 @@ function PartnerEventDetailPage() {
                   className="h-[112px] w-full rounded-2xl object-cover"
                 />
               )}
-              <dl className="flex flex-col text-[13px]">
-                {[
+              <EventInfoList
+                items={[
                   { label: d.infoType, value: event.isOnline ? d.online : d.offline },
                   { label: d.infoDate, value: formatDateRange(event.eventDate, event.endDate) },
                   { label: d.infoLocation, value: event.location },
-                  { label: d.infoJastiper, value: d.infoJoined(participants.length) },
-                  {
-                    label: d.infoOrders,
-                    value: slotEnabled
-                      ? d.infoPcsIn(revenue?.approvedPcs ?? 0)
-                      : d.infoOrdersIn(totalOrders),
-                  },
-                ].map((item) => (
-                  <div key={item.label} className="flex items-start justify-between gap-3 border-t py-2.5" style={{ borderColor: 'var(--app-border)' }}>
-                    <dt style={{ color: 'var(--app-text-soft)' }}>{item.label}</dt>
-                    <dd className="pm-num text-right font-bold">{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[13px]" style={{ borderColor: 'var(--app-border)' }}>
-                <Link
-                  to="/partner/event/produk/$id"
-                  params={{ id }}
-                  className="inline-flex items-center gap-1.5 font-semibold no-underline"
-                  style={{ color: 'var(--app-accent)' }}
-                >
-                  <Package size={14} />
-                  {d.manageProductsCount(products.length)}
-                </Link>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => (event.isEnded ? void handleSetEnded(false) : setConfirmEnd(true))}
-                  className="font-semibold disabled:opacity-50"
-                  style={{ color: event.isEnded ? 'var(--app-accent)' : 'var(--app-danger)' }}
-                >
-                  {event.isEnded ? d.reopen : d.endEvent}
-                </button>
-              </div>
+                  ...activityInfo,
+                ]}
+              >
+                <div className="flex items-center justify-between gap-3 border-t py-2.5" style={{ borderColor: 'var(--app-border)' }}>
+                  <dt style={{ color: 'var(--app-text-soft)' }}>{d.infoProducts}</dt>
+                  <dd>
+                    <Link
+                      to="/partner/event/produk/$id"
+                      params={{ id }}
+                      aria-label={`${d.manageProducts}: ${d.infoProductCount(products.length)}`}
+                      className="pm-num inline-flex items-center gap-0.5 font-bold no-underline"
+                      style={{ color: 'var(--app-accent)' }}
+                    >
+                      {d.infoProductCount(products.length)}
+                      <ChevronRight size={16} />
+                    </Link>
+                  </dd>
+                </div>
+              </EventInfoList>
             </section>
-
-            <PartnerSlotSection
-              calendarEventId={id}
-              eventEndDate={event.endDate ?? event.eventDate}
-            />
           </aside>
 
           <div className="flex min-w-0 flex-col gap-4">
@@ -1190,8 +1243,8 @@ function PartnerEventDetailPage() {
                 />
                 <div className="app-card overflow-x-auto">
                   <div
-                    className={`grid ${slotEnabled ? (selectMode ? PARTICIPANT_COLUMNS_SLOT_SELECT : PARTICIPANT_COLUMNS_SLOT) : PARTICIPANT_COLUMNS} items-center gap-4 px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide`}
-                    style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold)' }}
+                    className={`grid ${slotEnabled ? (selectMode ? PARTICIPANT_COLUMNS_SLOT_SELECT : PARTICIPANT_COLUMNS_SLOT) : PARTICIPANT_COLUMNS} items-center gap-4 px-5 py-3.5 text-[13px] font-semibold`}
+                    style={{ background: 'var(--pm-tint)', color: 'var(--pm-gold-text)' }}
                   >
                     {selectMode && selectAllCheckbox('size-4')}
                     {slotEnabled ? (
@@ -1276,12 +1329,6 @@ function PartnerEventDetailPage() {
                             className="flex min-w-0 items-center gap-3.5 no-underline"
                             style={{ color: 'inherit' }}
                           >
-                            <span
-                              className="pm-display flex size-11 shrink-0 items-center justify-center rounded-full text-sm"
-                              style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                            >
-                              {initialsOf(row.brandName)}
-                            </span>
                             <div className="min-w-0">
                               <p className="truncate text-sm font-bold">{row.brandName}</p>
                               <ReplacementTag row={row} />
@@ -1316,12 +1363,6 @@ function PartnerEventDetailPage() {
                               className="flex min-w-0 items-center gap-3.5 no-underline"
                               style={{ color: 'inherit' }}
                             >
-                              <span
-                                className="pm-display flex size-11 shrink-0 items-center justify-center rounded-full text-sm"
-                                style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent-strong)' }}
-                              >
-                                {initialsOf(row.brandName ?? '')}
-                              </span>
                               <p className="truncate text-sm font-bold">{name}</p>
                             </Link>
                             <span className="text-[13px]" style={{ color: 'var(--app-text-soft)' }}>
@@ -1390,7 +1431,17 @@ function PartnerEventDetailPage() {
                         {d.confirmRowSummary(g.rows.length, g.pcs)}
                       </span>
                     </span>
-                    <span className="pm-num shrink-0 font-semibold">{formatRupiah(g.amount)}</span>
+                    <span className="flex shrink-0 flex-col items-end">
+                      <span className="pm-num font-semibold">
+                        {formatRupiah(sendDiscounts.get(g.brandId)?.total ?? g.amount)}
+                      </span>
+                      {(sendDiscounts.get(g.brandId)?.discount ?? 0) > 0 && (
+                        <span className="pm-num text-xs" style={{ color: 'var(--app-success)' }}>
+                          {t.invoice.discountLabel(sendDiscounts.get(g.brandId)?.tier ?? null)}{' '}
+                          −{formatRupiah(sendDiscounts.get(g.brandId)?.discount ?? 0)}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 ))}
                 <li
@@ -1411,12 +1462,25 @@ function PartnerEventDetailPage() {
                 {[
                   [d.confirmSubmits, String(sendTotals.submits)],
                   [d.confirmPcs, String(sendTotals.pcs)],
+                  ...(sendTotals.discount > 0
+                    ? [[d.confirmSubtotal, formatRupiah(sendTotals.subtotal)]]
+                    : []),
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-3">
                     <dt style={{ color: 'var(--app-text-soft)' }}>{label}</dt>
                     <dd className="pm-num font-semibold">{value}</dd>
                   </div>
                 ))}
+                {sendTotals.discount > 0 && (
+                  <div className="flex justify-between gap-3" style={{ color: 'var(--app-success)' }}>
+                    <dt>
+                      {t.invoice.discountLabel(
+                        sendDiscounts.get(sendGroups.at(0)?.brandId ?? '')?.tier ?? null,
+                      )}
+                    </dt>
+                    <dd className="pm-num font-semibold">−{formatRupiah(sendTotals.discount)}</dd>
+                  </div>
+                )}
                 <div
                   className="flex justify-between gap-3 border-t pt-1.5"
                   style={{ borderColor: 'var(--app-border)' }}
@@ -1433,6 +1497,17 @@ function PartnerEventDetailPage() {
               >
                 {d.sendSkipped(skippedGroups.map((g) => g.brandName).join(', '))}
               </p>
+            )}
+            {hasDiscountTiers && (
+              <label className="mt-3 flex items-center gap-2 text-sm" style={{ color: 'var(--app-text)' }}>
+                <input
+                  type="checkbox"
+                  checked={noDiscount}
+                  onChange={(e) => setNoDiscount(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                {d.confirmNoDiscount(multiBrand)}
+              </label>
             )}
             <p className="mt-3">{d.sendConfirmNote}</p>
             {singleWaive && (
@@ -1462,7 +1537,10 @@ function PartnerEventDetailPage() {
         }
         loading={sendProgress !== null}
         onOk={handleSendInvoice}
-        onCancel={() => setConfirmSend(false)}
+        onCancel={() => {
+          setConfirmSend(false)
+          setNoDiscount(false)
+        }}
       />
       {openInvoiceId && (
         <InvoiceDetailModal

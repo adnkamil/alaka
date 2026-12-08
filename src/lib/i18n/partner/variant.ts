@@ -43,6 +43,10 @@ const en = {
   addPhoto: 'Add photo (optional)',
   addPhotoOf: (name: string) => `Add photo ${name}`,
   removeValue: (name: string) => `Remove ${name}`,
+  reorderHint: 'Drag to reorder. The catalog follows this order.',
+  sortSizes: 'Sort automatically (S → XL)',
+  reorderValue: (name: string, position: number, total: number) =>
+    `${name}, position ${position} of ${total}. Use the left and right arrow keys to move.`,
   add: 'Add',
 }
 
@@ -88,6 +92,10 @@ const id: typeof en = {
   addPhoto: 'Tambah foto (opsional)',
   addPhotoOf: (name) => `Tambah foto ${name}`,
   removeValue: (name) => `Hapus ${name}`,
+  reorderHint: 'Geser untuk mengatur urutan. Katalog mengikuti urutan ini.',
+  sortSizes: 'Urutkan otomatis (S → XL)',
+  reorderValue: (name, position, total) =>
+    `${name}, urutan ${position} dari ${total}. Tekan panah kiri atau kanan untuk memindah.`,
   add: 'Tambah',
 }
 

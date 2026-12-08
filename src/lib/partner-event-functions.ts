@@ -15,6 +15,9 @@ import { listCalendarEventParticipants } from './calendar-join-queries'
 import { pageParamsSchema } from './pagination'
 import { parseSlotWindowInput } from './event-slot'
 import { slotWindowInputSchema } from './partner-slot-functions'
+import { discountTiersSchema } from './partner-discount-functions'
+import { sortDiscountTiers, validateDiscountTiers } from './invoice-discount'
+import type { DiscountTier } from './invoice-discount'
 import { sortParamSchema } from './table-sort'
 import { requirePartner } from './partner-auth'
 import {
@@ -23,6 +26,7 @@ import {
 } from './partner-catalog-rules'
 import {
   EVENT_SORT_KEYS,
+  checkSlotChange,
   getPartnerEvent,
   insertPartnerEvent,
   listPartnerEvents,
@@ -57,6 +61,8 @@ const partnerEventFieldsSchema = calendarEventFieldsSchema
   .extend({
     // Link katalog event; kosong = tanpa katalog. Divalidasi ulang di handler.
     catalogUrl: z.string().max(CATALOG_URL_MAX_LENGTH + 500),
+    // Jenjang diskon tagihan; kosong = tanpa diskon. Divalidasi ulang di handler.
+    discountTiers: discountTiersSchema,
   })
 
 /** Link katalog dari form → nilai tersimpan (null = kosong); galat jadi pesan. */
@@ -64,6 +70,15 @@ function checkedCatalogUrl(input: string): string | null {
   const result = parseCatalogUrl(input)
   if (!result.ok) throw new Error(result.error)
   return result.url
+}
+
+/** Jenjang diskon dari form → urut naik; isian salah jadi pesan. */
+function checkedDiscountTiers(
+  tiers: Array<DiscountTier>,
+): Array<DiscountTier> {
+  const problem = validateDiscountTiers(tiers)
+  if (problem) throw new Error(problem.message)
+  return sortDiscountTiers(tiers)
 }
 
 const createSchema = partnerEventFieldsSchema
@@ -80,6 +95,8 @@ const createSchema = partnerEventFieldsSchema
 const updateSchema = partnerEventFieldsSchema
   .extend({
     id: idSchema,
+    /** Slot pemesanan + minimal pembelian (kosong kedua waktu = tanpa slot). */
+    slot: slotWindowInputSchema,
     /** undefined = banner tidak diubah. */
     banner: z
       .union([bannerUploadSchema, z.object({ type: z.literal('remove') })])
@@ -124,9 +141,11 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
   .validator(createSchema)
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    const { banner, catalogUrl, slot, ...fields } = data
-    // Cek link dan slot DULU, sebelum banner disimpan, supaya tidak ada file yatim.
+    const { banner, catalogUrl, slot, discountTiers, ...fields } = data
+    // Cek link, diskon, dan slot DULU, sebelum banner disimpan, supaya tidak
+    // ada file yatim.
     const catalog = checkedCatalogUrl(catalogUrl)
+    const tiers = checkedDiscountTiers(discountTiers)
     const slotWindow = slot
       ? parseSlotWindowInput(slot)
       : { opensAt: null, closesAt: null }
@@ -154,6 +173,7 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
         bannerUpdatedAt,
         catalogUrl: catalog,
         slot: { ...slotWindow, minPurchase },
+        discountTiers: tiers,
       })
       await notifyNewCalendarEvent({
         calendarEventId: id,
@@ -172,14 +192,17 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
   .validator(updateSchema)
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    const { id, banner, catalogUrl, ...fields } = data
+    const { id, banner, catalogUrl, discountTiers, slot, ...fields } = data
     const catalog = checkedCatalogUrl(catalogUrl)
+    const tiers = checkedDiscountTiers(discountTiers)
 
     // Cek kepemilikan DULU, sebelum menyentuh storage: file banner berkunci id
     // event, jadi tanpa cek ini partner lain bisa menimpa banner event orang.
     if (!(await partnerOwnsEvent(partner.id, id))) {
       throw new Error('Event tidak ditemukan')
     }
+    // Slot dicek sebelum banner disimpan: kalau ditolak, tidak ada yang berubah.
+    const slotChange = await checkSlotChange(id, slot, new Date())
 
     let bannerUpdatedAt: Date | null | undefined
     if (banner?.type === 'upload') {
@@ -198,8 +221,24 @@ export const updateOwnPartnerEvent = createServerFn({ method: 'POST' })
       endDate: normalizeEndDate(fields.eventDate, fields.endDate),
       bannerUpdatedAt,
       catalogUrl: catalog,
+      discountTiers: tiers,
+      slot: slotChange,
     })
     if (!ok) throw new Error('Event tidak ditemukan')
+    // Minimal hanya berlaku di event beralur slot, jadi perubahan tanpa slot
+    // tidak diberitahukan.
+    if (slotChange.opensAt !== null) {
+      const { notifyMinPurchaseChanged } =
+        await import('./slot-notification-queries')
+      await notifyMinPurchaseChanged({
+        calendarEventId: id,
+        eventName: fields.name || slotChange.eventName,
+        previous: slotChange.previousMinPurchase,
+        next: slotChange.minPurchase,
+      }).catch((err) =>
+        console.error('[notifikasi] minimal pembelian gagal', err),
+      )
+    }
     return { id }
   })
 

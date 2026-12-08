@@ -427,51 +427,34 @@ function PartnerCard({
         </span>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onEdit}
-          className="flex items-center gap-1.5 disabled:opacity-50"
-          style={{ color: 'var(--app-accent)' }}
-        >
-          <Pencil size={13} />
-          Ubah
-        </button>
+      <div className="mt-3 flex justify-end gap-2">
+        <IconAction label="Ubah" disabled={busy} onClick={onEdit}>
+          <Pencil size={17} />
+        </IconAction>
         {partner.status === 'diundang' && (
-          <button
-            type="button"
+          <IconAction
+            label={busy ? 'Mengirim…' : 'Kirim ulang undangan'}
             disabled={busy}
             onClick={() => void resend()}
-            className="flex items-center gap-1.5 disabled:opacity-50"
-            style={{ color: 'var(--app-accent)' }}
           >
-            <Mail size={13} />
-            {busy ? 'Mengirim...' : 'Kirim ulang undangan'}
-          </button>
+            <Mail size={17} />
+          </IconAction>
         )}
-        <button
-          type="button"
+        <IconAction
+          label={disabled ? 'Aktifkan' : 'Nonaktifkan'}
           disabled={busy}
-          onClick={() =>
-            disabled ? void toggleDisabled() : setConfirm('disable')
-          }
-          className="flex items-center gap-1.5 disabled:opacity-50"
-          style={{ color: 'var(--app-text-soft)' }}
+          onClick={() => (disabled ? void toggleDisabled() : setConfirm('disable'))}
         >
-          <Power size={13} />
-          {disabled ? 'Aktifkan' : 'Nonaktifkan'}
-        </button>
-        <button
-          type="button"
+          <Power size={17} />
+        </IconAction>
+        <IconAction
+          label="Hapus"
           disabled={busy}
+          danger
           onClick={() => setConfirm('delete')}
-          className="flex items-center gap-1.5 disabled:opacity-50"
-          style={{ color: 'var(--app-danger)' }}
         >
-          <Trash2 size={13} />
-          Hapus
-        </button>
+          <Trash2 size={17} />
+        </IconAction>
       </div>
 
       <PartnerConfirmModals partner={partner} actions={actions} />
@@ -538,7 +521,7 @@ function PartnerTableRow({
         </span>
       </td>
       <td className="px-4 py-3">
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-2">
           <IconAction label="Ubah" disabled={busy} onClick={onEdit}>
             <Pencil size={15} />
           </IconAction>
@@ -594,8 +577,8 @@ function IconAction({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex size-9 items-center justify-center rounded-lg hover:bg-[var(--pm-tint)] disabled:opacity-50"
-      style={{ color: danger ? 'var(--app-danger)' : 'var(--app-text-soft)' }}
+      className="app-icon-action"
+      data-tone={danger ? 'danger' : undefined}
     >
       {children}
     </button>

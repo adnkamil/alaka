@@ -165,7 +165,22 @@ function PartnerInvoiceDetailPage() {
               <InvoicePackingList invoice={d} />
             ) : (
               <>
-                <div className="flex flex-wrap justify-end gap-2 print:hidden">
+                {/* Lembar invoice: hanya muncul saat dicetak. */}
+                <div className="hidden print:block">
+                  <InvoiceDocument invoice={d} />
+                </div>
+                <div className="flex flex-col gap-4 print:hidden">
+            <section className="app-card overflow-hidden">
+              {/* Bar aksi di dalam kartu, sama dengan tab Daftar packing, supaya
+                  posisi tombol tidak berpindah saat ganti tab. */}
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                style={{ background: 'var(--pm-tint)' }}
+              >
+                <p className="pm-num text-[13px] font-semibold">
+                  {iv.linesSummary(d.submitNos.length, d.totalPcs)}
+                </p>
+                <div className="flex flex-wrap gap-2">
                   {d.brandWa && d.status !== 'dibatalkan' && (
                     <a
                       href={buildWhatsAppLink(
@@ -181,31 +196,26 @@ function PartnerInvoiceDetailPage() {
                       target="_blank"
                       rel="noreferrer"
                       className="app-btn-outline gap-1.5 no-underline"
-                      style={{ minHeight: 36, fontSize: 12 }}
+                      style={{ minHeight: 44, fontSize: 13 }}
                     >
-                      <MessageCircle size={14} />
+                      <MessageCircle size={16} aria-hidden />
                       {iv.sendWa}
                     </a>
                   )}
                   <button
                     type="button"
                     onClick={() => printInvoice(d.number)}
-                    className="app-btn-primary gap-1.5"
-                    style={{ minHeight: 36, fontSize: 12 }}
+                    className="app-btn-outline gap-1.5"
+                    style={{ minHeight: 44, fontSize: 13 }}
                   >
-                    <Printer size={14} />
+                    <Printer size={16} aria-hidden />
                     {iv.print}
                   </button>
                 </div>
-                {/* Lembar invoice: hanya muncul saat dicetak. */}
-                <div className="hidden print:block">
-                  <InvoiceDocument invoice={d} />
-                </div>
-                <div className="flex flex-col gap-4 print:hidden">
-            <section className="app-card overflow-hidden">
+              </div>
               <InvoiceLinesBySubmit
                 lines={d.lines}
-                total={{ pcs: d.totalPcs, amount: d.totalAmount }}
+                total={{ pcs: d.totalPcs, amount: d.totalAmount, discount: d.discount }}
               />
             </section>
                 </div>
@@ -261,6 +271,23 @@ function PartnerInvoiceDetailPage() {
                 className="mt-3 flex flex-col gap-2.5 border-t pt-3"
                 style={{ borderColor: 'var(--app-border)' }}
               >
+                {d.discount && (
+                  <>
+                    <Row label={iv.subtotal}>
+                      <span className="pm-num font-semibold">
+                        {formatRupiah(d.discount.subtotal)}
+                      </span>
+                    </Row>
+                    <Row label={iv.discountLabel(d.discount.tier)}>
+                      <span
+                        className="pm-num font-semibold"
+                        style={{ color: 'var(--app-success)' }}
+                      >
+                        −{formatRupiah(d.discount.amount)}
+                      </span>
+                    </Row>
+                  </>
+                )}
                 <Row label={iv.rowTotal}>
                   <span className="pm-num text-base font-bold">
                     {formatRupiah(d.totalAmount)}

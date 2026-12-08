@@ -303,14 +303,13 @@ export default function OrderItemList({
           </p>
 
           {groups.map((group) => {
+            // Grup selalu berisi minimal satu paket (dibentuk dari item yang ada).
             const first = group.bundles[0]
             // Harga satu paket = harga jual + fee. Jumlah paket = total pcs grup dibagi pcs per paket.
-            const unitPrice = first
-              ? Math.round(Number(first.originalPrice)) + Math.round(Number(first.fee))
-              : 0
-            const pcsPerBundle = first
-              ? first.components.reduce((sum, c) => sum + c.qty, 0) || 1
-              : 1
+            const unitPrice =
+              Math.round(Number(first.originalPrice)) + Math.round(Number(first.fee))
+            const pcsPerBundle =
+              first.components.reduce((sum, c) => sum + c.qty, 0) || 1
             const totalPcs = group.lines.reduce((sum, line) => sum + line.qty, 0)
             const bundleCount = Math.round(totalPcs / pcsPerBundle)
             return (
@@ -322,11 +321,12 @@ export default function OrderItemList({
                     <button
                       type="button"
                       aria-label="Ubah harga dan fee"
+                      title="Ubah harga dan fee"
                       onClick={() => openGroupPrice(group)}
-                      className="p-1"
-                      style={{ color: 'var(--app-accent)' }}
+                      className="app-icon-action"
+                      data-size="sm"
                     >
-                      <Pencil size={14} />
+                      <Pencil size={14} aria-hidden />
                     </button>
                   </div>
                 </div>
@@ -352,11 +352,13 @@ export default function OrderItemList({
                       <button
                         type="button"
                         aria-label={`Hapus ${componentDisplayName(line.component)}`}
-                        className="flex-shrink-0 p-1"
-                        style={{ color: 'var(--app-danger)' }}
+                        title="Hapus"
+                        className="app-icon-action"
+                        data-tone="danger"
+                        data-size="sm"
                         onClick={() => askRemove(line.component, line.ids[line.ids.length - 1])}
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={14} aria-hidden />
                       </button>
                     )}
                   </div>

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import InvoiceDocument from '../../components/InvoiceDocument'
 import InvoiceStatusBadge from '../../components/InvoiceStatusBadge'
+import { useOptionalPartnerI18n } from '../../components/PartnerI18n'
 import PaymentProofViewer from '../../components/PaymentProofViewer'
 import { getErrorMessage } from '../../lib/error-message'
 import { formatWibDateTime } from '../../lib/event-slot'
@@ -47,6 +48,7 @@ function PartnerInvoicePage() {
   const [error, setError] = useState<string | null>(null)
   const [proofKey, setProofKey] = useState(0)
   const [copied, setCopied] = useState(false)
+  const iv = useOptionalPartnerI18n().t.invoice
 
   const detail = useQuery({
     queryKey: ['invoice-detail', 'jastiper', invoiceId],
@@ -236,8 +238,26 @@ function PartnerInvoicePage() {
               )
             })}
 
+            {d.discount && (
+              <div
+                className="flex flex-col gap-1 border-t px-5 pt-4 text-sm"
+                style={{ borderColor: 'var(--app-border)' }}
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span style={{ color: 'var(--app-text-soft)' }}>Subtotal</span>
+                  <span className="pm-num">{formatRupiah(d.discount.subtotal)}</span>
+                </div>
+                <div
+                  className="flex items-baseline justify-between gap-3 font-semibold"
+                  style={{ color: 'var(--app-success)' }}
+                >
+                  <span>{iv.discountLabel(d.discount.tier)}</span>
+                  <span className="pm-num">−{formatRupiah(d.discount.amount)}</span>
+                </div>
+              </div>
+            )}
             <div
-              className="flex items-center justify-between border-t p-5"
+              className={`flex items-center justify-between p-5 ${d.discount ? '' : 'border-t'}`}
               style={{ borderColor: 'var(--app-border)' }}
             >
               <span className="text-sm" style={{ color: 'var(--app-text-soft)' }}>

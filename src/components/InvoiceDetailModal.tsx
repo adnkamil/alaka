@@ -211,7 +211,7 @@ export default function InvoiceDetailModal({
               >
                 <InvoiceLinesBySubmit
                   lines={d.lines}
-                  total={{ pcs: d.totalPcs, amount: d.totalAmount }}
+                  total={{ pcs: d.totalPcs, amount: d.totalAmount, discount: d.discount }}
                 />
               </div>
             </div>

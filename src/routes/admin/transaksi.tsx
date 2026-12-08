@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Check, Copy, RefreshCw, Search } from 'lucide-react'
+import { Check, Copy, RefreshCw, Search, X } from 'lucide-react'
 import PaymentProofViewer from '../../components/PaymentProofViewer'
 import ConfirmModal from '../../components/ui/ConfirmModal'
 import FilterSelect from '../../components/ui/FilterSelect'
@@ -381,13 +381,13 @@ function RowActions({
     <div className="flex flex-col gap-1.5 lg:items-end">
       <button
         type="button"
-        className="app-btn-outline flex items-center justify-center gap-1.5 whitespace-nowrap"
-        style={{ minHeight: 36, fontSize: 12 }}
+        className="app-icon-action self-end"
+        aria-label={busy ? 'Mengecek…' : 'Cek ke Midtrans'}
+        title={busy ? 'Mengecek…' : 'Cek ke Midtrans'}
         disabled={busy}
         onClick={onRecheck}
       >
-        <RefreshCw size={14} className={busy ? 'animate-spin' : undefined} />
-        {busy ? 'Mengecek…' : 'Cek ke Midtrans'}
+        <RefreshCw size={16} className={busy ? 'animate-spin' : undefined} aria-hidden />
       </button>
       {message && (
         <p
@@ -446,6 +446,14 @@ function ManualReview({ row }: { row: AdminTransactionRow }) {
     )
   }
 
+  const proof = row.hasProof && (
+    <PaymentProofViewer
+      src={row.kind === 'pro' ? paymentProofUrl(row.id) : `/api/partner-topup-proof/${row.id}`}
+      label="Lihat bukti transfer"
+      iconOnly
+    />
+  )
+
   return (
     <div className="flex flex-col gap-2 lg:items-end">
       {row.manualDetail && (
@@ -453,15 +461,9 @@ function ManualReview({ row }: { row: AdminTransactionRow }) {
           {row.manualDetail}
         </p>
       )}
-      {row.hasProof && (
-        <PaymentProofViewer
-          src={row.kind === 'pro' ? paymentProofUrl(row.id) : `/api/partner-topup-proof/${row.id}`}
-          label="Lihat bukti transfer"
-          className="flex items-center gap-1.5 text-xs font-semibold"
-        />
-      )}
       {rejecting ? (
         <div className="flex w-full flex-col gap-2">
+          {proof && <div className="flex justify-end">{proof}</div>}
           <input
             className="app-input"
             aria-label="Alasan penolakan"
@@ -493,27 +495,32 @@ function ManualReview({ row }: { row: AdminTransactionRow }) {
           </div>
         </div>
       ) : (
-        <div className="grid w-full grid-cols-2 gap-2">
+        <div className="flex justify-end gap-2">
+          {proof}
           <button
             type="button"
-            className="app-btn-outline whitespace-nowrap"
-            style={{ minHeight: 36, fontSize: 12, color: 'var(--app-danger)' }}
+            className="app-icon-action"
+            data-tone="danger"
+            aria-label="Tolak"
+            title="Tolak"
             disabled={busy}
             onClick={() => {
               setRejecting(true)
               setNote('')
             }}
           >
-            Tolak
+            <X size={16} aria-hidden />
           </button>
           <button
             type="button"
-            className="app-btn-primary whitespace-nowrap"
-            style={{ minHeight: 36, fontSize: 12 }}
+            className="app-icon-action"
+            data-tone="success"
+            aria-label="Setujui"
+            title="Setujui"
             disabled={busy}
             onClick={() => setConfirmingApprove(true)}
           >
-            Setujui
+            <Check size={16} aria-hidden />
           </button>
         </div>
       )}
