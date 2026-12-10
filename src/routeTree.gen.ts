@@ -24,6 +24,7 @@ import { Route as AdminCustomersRouteImport } from './routes/admin/customers'
 import { Route as AdminNotifikasiRouteImport } from './routes/admin/notifikasi'
 import { Route as AdminPengaturanRouteImport } from './routes/admin/pengaturan'
 import { Route as AdminTransaksiRouteImport } from './routes/admin/transaksi'
+import { Route as GabungCodeRouteImport } from './routes/gabung.$code'
 import { Route as PartnerIndexRouteImport } from './routes/partner/index'
 import { Route as PartnerNotifikasiRouteImport } from './routes/partner/notifikasi'
 import { Route as PartnerProfilRouteImport } from './routes/partner/profil'
@@ -162,6 +163,11 @@ const AdminTransaksiRoute = AdminTransaksiRouteImport.update({
   id: '/transaksi',
   path: '/transaksi',
   getParentRoute: () => AdminRoute,
+} as any)
+const GabungCodeRoute = GabungCodeRouteImport.update({
+  id: '/gabung/$code',
+  path: '/gabung/$code',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const PartnerIndexRoute = PartnerIndexRouteImport.update({
   id: '/',
@@ -506,6 +512,7 @@ export interface FileRoutesByFullPath {
   '/admin/notifikasi': typeof AdminNotifikasiRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
   '/admin/transaksi': typeof AdminTransaksiRoute
+  '/gabung/$code': typeof GabungCodeRoute
   '/partner/notifikasi': typeof PartnerNotifikasiRoute
   '/partner/profil': typeof PartnerProfilRoute
   '/partner/saldo': typeof PartnerSaldoRoute
@@ -583,6 +590,7 @@ export interface FileRoutesByTo {
   '/admin/notifikasi': typeof AdminNotifikasiRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
   '/admin/transaksi': typeof AdminTransaksiRoute
+  '/gabung/$code': typeof GabungCodeRoute
   '/partner/notifikasi': typeof PartnerNotifikasiRoute
   '/partner/profil': typeof PartnerProfilRoute
   '/partner/saldo': typeof PartnerSaldoRoute
@@ -665,6 +673,7 @@ export interface FileRoutesById {
   '/admin/notifikasi': typeof AdminNotifikasiRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
   '/admin/transaksi': typeof AdminTransaksiRoute
+  '/gabung/$code': typeof GabungCodeRoute
   '/partner/notifikasi': typeof PartnerNotifikasiRoute
   '/partner/profil': typeof PartnerProfilRoute
   '/partner/saldo': typeof PartnerSaldoRoute
@@ -748,6 +757,7 @@ export interface FileRouteTypes {
     | '/admin/notifikasi'
     | '/admin/pengaturan'
     | '/admin/transaksi'
+    | '/gabung/$code'
     | '/partner/notifikasi'
     | '/partner/profil'
     | '/partner/saldo'
@@ -825,6 +835,7 @@ export interface FileRouteTypes {
     | '/admin/notifikasi'
     | '/admin/pengaturan'
     | '/admin/transaksi'
+    | '/gabung/$code'
     | '/partner/notifikasi'
     | '/partner/profil'
     | '/partner/saldo'
@@ -906,6 +917,7 @@ export interface FileRouteTypes {
     | '/admin/notifikasi'
     | '/admin/pengaturan'
     | '/admin/transaksi'
+    | '/gabung/$code'
     | '/partner/notifikasi'
     | '/partner/profil'
     | '/partner/saldo'
@@ -982,6 +994,7 @@ export interface RootRouteChildren {
   LupaSandiRoute: typeof LupaSandiRoute
   PartnerRoute: typeof PartnerRouteWithChildren
   RegisterRoute: typeof RegisterRoute
+  GabungCodeRoute: typeof GabungCodeRoute
   ResetSandiPartnerTokenRoute: typeof ResetSandiPartnerTokenRoute
   ResetSandiTokenRoute: typeof ResetSandiTokenRoute
   UndanganPartnerTokenRoute: typeof UndanganPartnerTokenRoute
@@ -1107,6 +1120,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/transaksi'
       preLoaderRoute: typeof AdminTransaksiRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/gabung/$code': {
+      id: '/gabung/$code'
+      path: '/gabung/$code'
+      fullPath: '/gabung/$code'
+      preLoaderRoute: typeof GabungCodeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/partner/': {
       id: '/partner/'
@@ -1702,6 +1722,7 @@ const rootRouteChildren: RootRouteChildren = {
   LupaSandiRoute: LupaSandiRoute,
   PartnerRoute: PartnerRouteWithChildren,
   RegisterRoute: RegisterRoute,
+  GabungCodeRoute: GabungCodeRoute,
   ResetSandiPartnerTokenRoute: ResetSandiPartnerTokenRoute,
   ResetSandiTokenRoute: ResetSandiTokenRoute,
   UndanganPartnerTokenRoute: UndanganPartnerTokenRoute,

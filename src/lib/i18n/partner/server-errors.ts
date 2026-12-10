@@ -22,6 +22,11 @@ const EXACT: Record<string, string> = {
   'Partner tidak ditemukan.': 'Partner not found.',
   'Jastiper tidak ditemukan': 'Jastiper not found',
   'Jastiper tidak ikut event ini': 'This jastiper has not joined this event',
+  'Permintaan tidak ditemukan': 'Request not found',
+  'Permintaan ini sudah diputuskan.': 'This request has already been decided.',
+  'Gagal membuat kode. Coba lagi.': 'Could not create a code. Try again.',
+  'Event ini sudah berakhir dan tidak bisa diikuti lagi.':
+    'This event has ended and can no longer be joined.',
   'Barang tidak ditemukan': 'Item not found',
   'Barang tidak ditemukan.': 'Item not found.',
   'Barang ini bukan paket': 'This item is not a bundle',
@@ -240,10 +245,7 @@ const EXACT: Record<string, string> = {
 type Pattern = [RegExp, (...groups: Array<string>) => string]
 
 const PATTERNS: Array<Pattern> = [
-  [
-    /^Maksimal (\d+) jenjang diskon\.$/,
-    (n) => `At most ${n} discount tiers.`,
-  ],
+  [/^Maksimal (\d+) jenjang diskon\.$/, (n) => `At most ${n} discount tiers.`],
   [
     /^Submit ke-(\d+) belum dicek, jadi belum bisa ditagih\.$/,
     (n) =>

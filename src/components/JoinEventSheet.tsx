@@ -20,7 +20,23 @@ type Props = {
    * untuk keterangan data apa yang akan dilihat partner setelah jastiper ikut.
    */
   organizerName?: string | null
-  onConfirm: (feeRuleId: string | null) => Promise<void>
+  /**
+   * Event partner butuh kode gabung. `initial` = kode dari link partner
+   * (sudah terisi), kosong kalau jastiper mengetiknya sendiri. Null/undefined
+   * = event tanpa kode.
+   */
+  joinCode?: { initial: string } | null
+  /**
+   * Status permintaan bergabung brand ini (event partner). Null = belum
+   * pernah meminta: tampil tautan "Minta bergabung" di bawah kolom kode.
+   */
+  requestStatus?: 'menunggu' | 'disetujui' | 'ditolak' | null
+  /** Buka sheet "Minta bergabung" (untuk yang tidak punya kode). */
+  onRequestJoin?: () => void
+  onConfirm: (
+    feeRuleId: string | null,
+    joinCode: string | null,
+  ) => Promise<void>
   onClose: () => void
 }
 
@@ -36,10 +52,16 @@ export default function JoinEventSheet({
   hasWaNumber,
   canEditWaNumber,
   organizerName,
+  joinCode,
+  requestStatus = null,
+  onRequestJoin,
   onConfirm,
   onClose,
 }: Props) {
   const [feeRuleId, setFeeRuleId] = useState('')
+  const [code, setCode] = useState(joinCode?.initial ?? '')
+  const needsCode = joinCode != null
+  const codeMissing = needsCode && code.trim() === ''
   const [feeOpen, setFeeOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +88,7 @@ export default function JoinEventSheet({
     setError(null)
     setIsSubmitting(true)
     try {
-      await onConfirm(feeRuleId || null)
+      await onConfirm(feeRuleId || null, needsCode ? code.trim() : null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal ikut event')
       setIsSubmitting(false)
@@ -116,6 +138,49 @@ export default function JoinEventSheet({
             <dd className="text-right font-medium">{dateLabel}</dd>
           </div>
         </dl>
+
+        {needsCode && (
+          <div className="mt-4 flex flex-col gap-1.5 text-sm font-medium">
+            <label htmlFor="join-code-input">Kode dari partner</label>
+            <input
+              id="join-code-input"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              disabled={isSubmitting}
+              placeholder="Mis. ABCD2345"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={20}
+              className="app-input font-mono tracking-widest"
+            />
+            {!joinCode.initial && (
+              <p
+                className="text-xs font-normal"
+                style={{ color: 'var(--app-text-soft)' }}
+              >
+                {requestStatus === null && onRequestJoin ? (
+                  <>
+                    Belum punya kode?{' '}
+                    <button
+                      type="button"
+                      onClick={onRequestJoin}
+                      disabled={isSubmitting}
+                      className="font-semibold underline disabled:opacity-50"
+                      style={{ color: 'var(--app-accent)' }}
+                    >
+                      Minta bergabung
+                    </button>
+                  </>
+                ) : requestStatus === 'menunggu' ? (
+                  'Permintaan bergabungmu sudah terkirim dan menunggu persetujuan partner.'
+                ) : requestStatus === 'ditolak' ? (
+                  'Permintaan bergabungmu ditolak partner, tapi kamu tetap bisa ikut dengan kode.'
+                ) : null}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Dropdown buatan sendiri (bukan <select>): popup bawaan browser
             posisinya tidak bisa diatur dan sering muncul jauh dari kolomnya
@@ -240,7 +305,7 @@ export default function JoinEventSheet({
         <button
           type="button"
           onClick={() => void handleConfirm()}
-          disabled={isSubmitting || !hasWaNumber}
+          disabled={isSubmitting || !hasWaNumber || codeMissing}
           className="app-btn-primary mt-5 h-12 w-full disabled:opacity-50"
         >
           {isSubmitting ? 'Memproses...' : 'Ya, Ikut Event'}

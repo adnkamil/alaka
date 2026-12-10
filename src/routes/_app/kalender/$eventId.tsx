@@ -16,6 +16,7 @@ import {
 import {
   getCalendarEvent,
   joinCalendarEvent,
+  requestJoinCalendarEvent,
 } from '../../../lib/calendar-events-functions'
 import { listFeeRules } from '../../../lib/fee-rules-functions'
 import { formatDateRange, isCalendarEventFinished } from '../../../lib/calendar'
@@ -25,6 +26,7 @@ import { todayIsoDateInAppTimeZone } from '../../../lib/timezone'
 import { formatRupiah } from '../../../lib/partner-product-rules'
 import { EventDescription } from '../../../components/EventDescription'
 import JoinEventSheet from '../../../components/JoinEventSheet'
+import RequestJoinSheet from '../../../components/RequestJoinSheet'
 import PartnerShowcase from '../../../components/PartnerShowcase'
 import BoothSearchButton from '../../../components/BoothSearch'
 
@@ -40,6 +42,10 @@ const feeRulesQuery = queryOptions({
 })
 
 export const Route = createFileRoute('/_app/kalender/$eventId')({
+  // `kode`: kode gabung dari link partner (`/gabung/<kode>`).
+  validateSearch: (search: Record<string, unknown>): { kode?: string } => ({
+    kode: typeof search.kode === 'string' ? search.kode : undefined,
+  }),
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(calendarEventQuery(params.eventId)),
   component: CalendarEventDetailPage,
@@ -51,7 +57,9 @@ function CalendarEventDetailPage() {
   const { data: user } = useSuspenseQuery(currentUserQuery)
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
+  const { kode: linkCode } = Route.useSearch()
   const [showJoinSheet, setShowJoinSheet] = useState(false)
+  const [showRequestSheet, setShowRequestSheet] = useState(false)
   // Aturan fee baru dimuat saat sheet dibuka: kebanyakan pengunjung halaman
   // ini tidak menekan "Ikut Event".
   const { data: feeRules = [] } = useQuery({
@@ -67,9 +75,24 @@ function CalendarEventDetailPage() {
   // eventnya masih bisa diikuti.
   const showActionBar = alreadyJoined || canJoin
 
-  async function handleJoin(feeRuleId: string | null) {
+  // Event partner: ikut dengan kode (dari link atau diketik) atau minta
+  // bergabung. Link membawa kode, jadi tombolnya langsung "Ikut Event".
+  const needsCode = event.isPartnerEvent && !linkCode
+  const requestStatus = event.myJoinRequest
+
+  async function handleRequest(message: string) {
+    await requestJoinCalendarEvent({
+      data: { calendarEventId: eventId, message: message || undefined },
+    })
+    await queryClient.invalidateQueries({
+      queryKey: ['calendar-event', eventId],
+    })
+    setShowRequestSheet(false)
+  }
+
+  async function handleJoin(feeRuleId: string | null, joinCode: string | null) {
     const { eventId: myEventId } = await joinCalendarEvent({
-      data: { calendarEventId: eventId, feeRuleId },
+      data: { calendarEventId: eventId, feeRuleId, joinCode },
     })
     // Daftar event belanja (beranda) dan status tombol ikut berubah.
     await Promise.all([
@@ -82,7 +105,13 @@ function CalendarEventDetailPage() {
   return (
     <main
       className="mx-auto max-w-lg"
-      style={{ paddingBottom: showActionBar ? '7rem' : '2.5rem' }}
+      style={{
+        paddingBottom: showActionBar
+          ? needsCode && requestStatus === 'menunggu' && !alreadyJoined
+            ? '10rem'
+            : '7rem'
+          : '2.5rem',
+      }}
     >
       {/* Banner. Tombol kembali menumpang di atasnya supaya tetap terlihat
           walau gambar terang atau belum ada. */}
@@ -219,17 +248,29 @@ function CalendarEventDetailPage() {
               Lihat Event Saya
             </Link>
           ) : (
-            <button
-              type="button"
-              onClick={() => setShowJoinSheet(true)}
-              className="app-btn-primary h-12 w-full"
-            >
-              Ikut Event
-            </button>
+            <div className="flex flex-col gap-2">
+              {needsCode && requestStatus === 'menunggu' && (
+                <p
+                  className="rounded-xl px-3 py-2 text-center text-sm font-medium"
+                  style={{
+                    background: 'var(--app-accent-soft)',
+                    color: 'var(--app-accent)',
+                  }}
+                >
+                  Permintaan bergabung terkirim. Menunggu persetujuan partner.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowJoinSheet(true)}
+                className="app-btn-primary h-12 w-full"
+              >
+                Ikut Event
+              </button>
+            </div>
           )}
         </div>
       )}
-
       {showJoinSheet && !alreadyJoined && (
         <JoinEventSheet
           feeRules={feeRules}
@@ -238,8 +279,25 @@ function CalendarEventDetailPage() {
           hasWaNumber={Boolean(user?.waNumber)}
           canEditWaNumber={user?.brandRole === 'owner'}
           organizerName={event.showcase?.partnerName ?? null}
+          joinCode={event.isPartnerEvent ? { initial: linkCode ?? '' } : null}
+          requestStatus={requestStatus}
+          onRequestJoin={() => {
+            setShowJoinSheet(false)
+            setShowRequestSheet(true)
+          }}
           onConfirm={handleJoin}
           onClose={() => setShowJoinSheet(false)}
+        />
+      )}
+
+      {showRequestSheet && !alreadyJoined && (
+        <RequestJoinSheet
+          eventName={event.name}
+          organizerName={event.showcase?.partnerName ?? null}
+          hasWaNumber={Boolean(user?.waNumber)}
+          canEditWaNumber={user?.brandRole === 'owner'}
+          onConfirm={handleRequest}
+          onClose={() => setShowRequestSheet(false)}
         />
       )}
     </main>
