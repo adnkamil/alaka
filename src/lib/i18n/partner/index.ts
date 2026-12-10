@@ -8,6 +8,7 @@ import credit from './credit'
 import event from './event'
 import eventDetail from './eventDetail'
 import invoice from './invoice'
+import jastiper from './jastiper'
 import productRule from './productRule'
 import profile from './profile'
 import recap from './recap'
@@ -31,6 +32,7 @@ const en = {
   event: event.en,
   eventDetail: eventDetail.en,
   invoice: invoice.en,
+  jastiper: jastiper.en,
   stock: stock.en,
   review: review.en,
   recap: recap.en,
@@ -53,6 +55,7 @@ const id: PartnerDict = {
   event: event.id,
   eventDetail: eventDetail.id,
   invoice: invoice.id,
+  jastiper: jastiper.id,
   stock: stock.id,
   review: review.id,
   recap: recap.id,

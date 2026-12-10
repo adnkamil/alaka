@@ -62,6 +62,7 @@ function PartnerInvoiceDetailPage() {
         'partner-submit-list',
         'partner-event-revenue',
         'partner-jastiper-detail',
+        'partner-jastipers',
         // Lunas memotong biaya admin dari saldo kredit.
         'partner-credit',
       ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
