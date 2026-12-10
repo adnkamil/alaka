@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ForPartnerRouteImport } from './routes/for-partner'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LupaSandiRouteImport } from './routes/lupa-sandi'
 import { Route as PartnerRouteImport } from './routes/partner'
@@ -93,6 +94,11 @@ const AppRoute = AppRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForPartnerRoute = ForPartnerRouteImport.update({
+  id: '/for-partner',
+  path: '/for-partner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -477,6 +483,7 @@ const PartnerEventJastiperIdBrandIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/for-partner': typeof ForPartnerRoute
   '/login': typeof LoginRoute
   '/lupa-sandi': typeof LupaSandiRoute
   '/partner': typeof PartnerRouteWithChildren
@@ -552,6 +559,7 @@ export interface FileRoutesByFullPath {
   '/partner/event/jastiper/$id/$brandId': typeof PartnerEventJastiperIdBrandIdRoute
 }
 export interface FileRoutesByTo {
+  '/for-partner': typeof ForPartnerRoute
   '/login': typeof LoginRoute
   '/lupa-sandi': typeof LupaSandiRoute
   '/register': typeof RegisterRoute
@@ -630,6 +638,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
+  '/for-partner': typeof ForPartnerRoute
   '/login': typeof LoginRoute
   '/lupa-sandi': typeof LupaSandiRoute
   '/partner': typeof PartnerRouteWithChildren
@@ -710,6 +719,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/for-partner'
     | '/login'
     | '/lupa-sandi'
     | '/partner'
@@ -785,6 +795,7 @@ export interface FileRouteTypes {
     | '/partner/event/jastiper/$id/$brandId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/for-partner'
     | '/login'
     | '/lupa-sandi'
     | '/register'
@@ -862,6 +873,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/admin'
+    | '/for-partner'
     | '/login'
     | '/lupa-sandi'
     | '/partner'
@@ -941,6 +953,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
+  ForPartnerRoute: typeof ForPartnerRoute
   LoginRoute: typeof LoginRoute
   LupaSandiRoute: typeof LupaSandiRoute
   PartnerRoute: typeof PartnerRouteWithChildren
@@ -978,6 +991,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/for-partner': {
+      id: '/for-partner'
+      path: '/for-partner'
+      fullPath: '/for-partner'
+      preLoaderRoute: typeof ForPartnerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1635,6 +1655,7 @@ const PartnerRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
+  ForPartnerRoute: ForPartnerRoute,
   LoginRoute: LoginRoute,
   LupaSandiRoute: LupaSandiRoute,
   PartnerRoute: PartnerRouteWithChildren,
