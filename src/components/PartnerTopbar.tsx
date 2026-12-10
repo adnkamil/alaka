@@ -8,6 +8,8 @@ import { usePartnerT } from './PartnerI18n'
 import { matchesSearch } from '../lib/partner-topbar-search'
 import { partnerInitials } from '../lib/partner-logo-rules'
 import { getPartnerJastiperDetail } from '../lib/partner-jastiper-detail'
+import { listPartnerJastipers } from '../lib/partner-jastiper-list'
+import { partnerJastipersQueryKey } from '../lib/partner-jastiper-summary'
 import {
   partnerEventQuery,
   partnerEventsQuery,
@@ -50,6 +52,18 @@ export default function PartnerTopbar({ name, logoUrl }: PartnerTopbarProps) {
       }),
     enabled: crumb !== null,
   })
+  // Detail jastiper lintas event (menu Jastiper). Kunci query sama dengan
+  // halamannya, jadi datanya tidak ditarik dua kali.
+  const profileCrumb = /^\/partner\/jastiper\/([^/]+)/.exec(pathname)
+  const profileBrandId = profileCrumb?.[1] ?? ''
+  const { data: profileRows } = useQuery({
+    queryKey: [...partnerJastipersQueryKey, profileBrandId],
+    queryFn: () => listPartnerJastipers({ data: { brandId: profileBrandId } }),
+    enabled: profileCrumb !== null,
+  })
+  const profileName = profileRows
+    ? profileRows.at(0)?.brandName || t.jastiper.noName
+    : '…'
 
   const { data: products = [] } = useQuery({
     ...partnerProductsQuery,
@@ -105,6 +119,20 @@ export default function PartnerTopbar({ name, logoUrl }: PartnerTopbarProps) {
           <span>/</span>
           <span className="truncate font-semibold" style={{ color: 'var(--app-text)' }}>
             {crumbDetail?.brandName ?? '…'}
+          </span>
+        </nav>
+      ) : profileCrumb ? (
+        <nav
+          aria-label={t.shell.breadcrumb}
+          className="flex min-w-0 items-center gap-2 text-[13px]"
+          style={{ color: 'var(--app-text-soft)' }}
+        >
+          <Link to="/partner/jastiper" className="no-underline" style={{ color: 'inherit' }}>
+            {t.shell.nav.jastiper}
+          </Link>
+          <span>/</span>
+          <span className="truncate font-semibold" style={{ color: 'var(--app-text)' }}>
+            {profileName}
           </span>
         </nav>
       ) : (

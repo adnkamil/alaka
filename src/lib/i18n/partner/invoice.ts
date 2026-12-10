@@ -39,7 +39,7 @@ const en = {
   colEvent: 'Event',
   colSubmit: 'Submission',
   colPcs: 'Pcs',
-  colSentAt: 'Sent on',
+  colSentAt: 'Invoice sent on',
   colTotal: 'Total',
   colStatus: 'Status',
 
@@ -220,7 +220,7 @@ const id: typeof en = {
   colEvent: 'Event',
   colSubmit: 'Submit',
   colPcs: 'Pcs',
-  colSentAt: 'Tanggal kirim',
+  colSentAt: 'Tanggal kirim invoice',
   colTotal: 'Total',
   colStatus: 'Status',
 

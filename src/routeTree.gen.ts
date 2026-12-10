@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ForPartnerRouteImport } from './routes/for-partner'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LupaSandiRouteImport } from './routes/lupa-sandi'
 import { Route as PartnerRouteImport } from './routes/partner'
@@ -61,6 +62,8 @@ import { Route as ApiSubscriptionProofIdRouteImport } from './routes/api/subscri
 import { Route as PartnerEventIndexRouteImport } from './routes/partner/event/index'
 import { Route as PartnerEventIdRouteImport } from './routes/partner/event/$id'
 import { Route as PartnerEventBaruRouteImport } from './routes/partner/event/baru'
+import { Route as PartnerJastiperIndexRouteImport } from './routes/partner/jastiper/index'
+import { Route as PartnerJastiperBrandIdRouteImport } from './routes/partner/jastiper/$brandId'
 import { Route as PartnerKatalogIndexRouteImport } from './routes/partner/katalog/index'
 import { Route as PartnerKatalogIdRouteImport } from './routes/partner/katalog/$id'
 import { Route as PartnerKatalogBaruRouteImport } from './routes/partner/katalog/baru'
@@ -93,6 +96,11 @@ const AppRoute = AppRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForPartnerRoute = ForPartnerRouteImport.update({
+  id: '/for-partner',
+  path: '/for-partner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -348,6 +356,16 @@ const PartnerEventBaruRoute = PartnerEventBaruRouteImport.update({
   path: '/event/baru',
   getParentRoute: () => PartnerRoute,
 } as any)
+const PartnerJastiperIndexRoute = PartnerJastiperIndexRouteImport.update({
+  id: '/jastiper/',
+  path: '/jastiper/',
+  getParentRoute: () => PartnerRoute,
+} as any)
+const PartnerJastiperBrandIdRoute = PartnerJastiperBrandIdRouteImport.update({
+  id: '/jastiper/$brandId',
+  path: '/jastiper/$brandId',
+  getParentRoute: () => PartnerRoute,
+} as any)
 const PartnerKatalogIndexRoute = PartnerKatalogIndexRouteImport.update({
   id: '/katalog/',
   path: '/katalog/',
@@ -477,6 +495,7 @@ const PartnerEventJastiperIdBrandIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/for-partner': typeof ForPartnerRoute
   '/login': typeof LoginRoute
   '/lupa-sandi': typeof LupaSandiRoute
   '/partner': typeof PartnerRouteWithChildren
@@ -521,6 +540,7 @@ export interface FileRoutesByFullPath {
   '/api/subscription-proof/$id': typeof ApiSubscriptionProofIdRoute
   '/partner/event/$id': typeof PartnerEventIdRoute
   '/partner/event/baru': typeof PartnerEventBaruRoute
+  '/partner/jastiper/$brandId': typeof PartnerJastiperBrandIdRoute
   '/partner/katalog/$id': typeof PartnerKatalogIdRoute
   '/partner/katalog/baru': typeof PartnerKatalogBaruRoute
   '/partner/paket/$id': typeof PartnerPaketIdRoute
@@ -532,6 +552,7 @@ export interface FileRoutesByFullPath {
   '/admin/event/': typeof AdminEventIndexRoute
   '/admin/partner/': typeof AdminPartnerIndexRoute
   '/partner/event/': typeof PartnerEventIndexRoute
+  '/partner/jastiper/': typeof PartnerJastiperIndexRoute
   '/partner/katalog/': typeof PartnerKatalogIndexRoute
   '/partner/paket/': typeof PartnerPaketIndexRoute
   '/partner/tagihan/': typeof PartnerTagihanIndexRoute
@@ -552,6 +573,7 @@ export interface FileRoutesByFullPath {
   '/partner/event/jastiper/$id/$brandId': typeof PartnerEventJastiperIdBrandIdRoute
 }
 export interface FileRoutesByTo {
+  '/for-partner': typeof ForPartnerRoute
   '/login': typeof LoginRoute
   '/lupa-sandi': typeof LupaSandiRoute
   '/register': typeof RegisterRoute
@@ -596,6 +618,7 @@ export interface FileRoutesByTo {
   '/api/subscription-proof/$id': typeof ApiSubscriptionProofIdRoute
   '/partner/event/$id': typeof PartnerEventIdRoute
   '/partner/event/baru': typeof PartnerEventBaruRoute
+  '/partner/jastiper/$brandId': typeof PartnerJastiperBrandIdRoute
   '/partner/katalog/$id': typeof PartnerKatalogIdRoute
   '/partner/katalog/baru': typeof PartnerKatalogBaruRoute
   '/partner/paket/$id': typeof PartnerPaketIdRoute
@@ -607,6 +630,7 @@ export interface FileRoutesByTo {
   '/admin/event': typeof AdminEventIndexRoute
   '/admin/partner': typeof AdminPartnerIndexRoute
   '/partner/event': typeof PartnerEventIndexRoute
+  '/partner/jastiper': typeof PartnerJastiperIndexRoute
   '/partner/katalog': typeof PartnerKatalogIndexRoute
   '/partner/paket': typeof PartnerPaketIndexRoute
   '/partner/tagihan': typeof PartnerTagihanIndexRoute
@@ -630,6 +654,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
+  '/for-partner': typeof ForPartnerRoute
   '/login': typeof LoginRoute
   '/lupa-sandi': typeof LupaSandiRoute
   '/partner': typeof PartnerRouteWithChildren
@@ -675,6 +700,7 @@ export interface FileRoutesById {
   '/api/subscription-proof/$id': typeof ApiSubscriptionProofIdRoute
   '/partner/event/$id': typeof PartnerEventIdRoute
   '/partner/event/baru': typeof PartnerEventBaruRoute
+  '/partner/jastiper/$brandId': typeof PartnerJastiperBrandIdRoute
   '/partner/katalog/$id': typeof PartnerKatalogIdRoute
   '/partner/katalog/baru': typeof PartnerKatalogBaruRoute
   '/partner/paket/$id': typeof PartnerPaketIdRoute
@@ -686,6 +712,7 @@ export interface FileRoutesById {
   '/admin/event/': typeof AdminEventIndexRoute
   '/admin/partner/': typeof AdminPartnerIndexRoute
   '/partner/event/': typeof PartnerEventIndexRoute
+  '/partner/jastiper/': typeof PartnerJastiperIndexRoute
   '/partner/katalog/': typeof PartnerKatalogIndexRoute
   '/partner/paket/': typeof PartnerPaketIndexRoute
   '/partner/tagihan/': typeof PartnerTagihanIndexRoute
@@ -710,6 +737,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/for-partner'
     | '/login'
     | '/lupa-sandi'
     | '/partner'
@@ -754,6 +782,7 @@ export interface FileRouteTypes {
     | '/api/subscription-proof/$id'
     | '/partner/event/$id'
     | '/partner/event/baru'
+    | '/partner/jastiper/$brandId'
     | '/partner/katalog/$id'
     | '/partner/katalog/baru'
     | '/partner/paket/$id'
@@ -765,6 +794,7 @@ export interface FileRouteTypes {
     | '/admin/event/'
     | '/admin/partner/'
     | '/partner/event/'
+    | '/partner/jastiper/'
     | '/partner/katalog/'
     | '/partner/paket/'
     | '/partner/tagihan/'
@@ -785,6 +815,7 @@ export interface FileRouteTypes {
     | '/partner/event/jastiper/$id/$brandId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/for-partner'
     | '/login'
     | '/lupa-sandi'
     | '/register'
@@ -829,6 +860,7 @@ export interface FileRouteTypes {
     | '/api/subscription-proof/$id'
     | '/partner/event/$id'
     | '/partner/event/baru'
+    | '/partner/jastiper/$brandId'
     | '/partner/katalog/$id'
     | '/partner/katalog/baru'
     | '/partner/paket/$id'
@@ -840,6 +872,7 @@ export interface FileRouteTypes {
     | '/admin/event'
     | '/admin/partner'
     | '/partner/event'
+    | '/partner/jastiper'
     | '/partner/katalog'
     | '/partner/paket'
     | '/partner/tagihan'
@@ -862,6 +895,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/admin'
+    | '/for-partner'
     | '/login'
     | '/lupa-sandi'
     | '/partner'
@@ -907,6 +941,7 @@ export interface FileRouteTypes {
     | '/api/subscription-proof/$id'
     | '/partner/event/$id'
     | '/partner/event/baru'
+    | '/partner/jastiper/$brandId'
     | '/partner/katalog/$id'
     | '/partner/katalog/baru'
     | '/partner/paket/$id'
@@ -918,6 +953,7 @@ export interface FileRouteTypes {
     | '/admin/event/'
     | '/admin/partner/'
     | '/partner/event/'
+    | '/partner/jastiper/'
     | '/partner/katalog/'
     | '/partner/paket/'
     | '/partner/tagihan/'
@@ -941,6 +977,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
+  ForPartnerRoute: typeof ForPartnerRoute
   LoginRoute: typeof LoginRoute
   LupaSandiRoute: typeof LupaSandiRoute
   PartnerRoute: typeof PartnerRouteWithChildren
@@ -978,6 +1015,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/for-partner': {
+      id: '/for-partner'
+      path: '/for-partner'
+      fullPath: '/for-partner'
+      preLoaderRoute: typeof ForPartnerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1330,6 +1374,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnerEventBaruRouteImport
       parentRoute: typeof PartnerRoute
     }
+    '/partner/jastiper/': {
+      id: '/partner/jastiper/'
+      path: '/jastiper'
+      fullPath: '/partner/jastiper/'
+      preLoaderRoute: typeof PartnerJastiperIndexRouteImport
+      parentRoute: typeof PartnerRoute
+    }
+    '/partner/jastiper/$brandId': {
+      id: '/partner/jastiper/$brandId'
+      path: '/jastiper/$brandId'
+      fullPath: '/partner/jastiper/$brandId'
+      preLoaderRoute: typeof PartnerJastiperBrandIdRouteImport
+      parentRoute: typeof PartnerRoute
+    }
     '/partner/katalog/': {
       id: '/partner/katalog/'
       path: '/katalog'
@@ -1590,12 +1648,14 @@ interface PartnerRouteChildren {
   PartnerIndexRoute: typeof PartnerIndexRoute
   PartnerEventIdRoute: typeof PartnerEventIdRoute
   PartnerEventBaruRoute: typeof PartnerEventBaruRoute
+  PartnerJastiperBrandIdRoute: typeof PartnerJastiperBrandIdRoute
   PartnerKatalogIdRoute: typeof PartnerKatalogIdRoute
   PartnerKatalogBaruRoute: typeof PartnerKatalogBaruRoute
   PartnerPaketIdRoute: typeof PartnerPaketIdRoute
   PartnerPaketBaruRoute: typeof PartnerPaketBaruRoute
   PartnerTagihanInvoiceIdRoute: typeof PartnerTagihanInvoiceIdRoute
   PartnerEventIndexRoute: typeof PartnerEventIndexRoute
+  PartnerJastiperIndexRoute: typeof PartnerJastiperIndexRoute
   PartnerKatalogIndexRoute: typeof PartnerKatalogIndexRoute
   PartnerPaketIndexRoute: typeof PartnerPaketIndexRoute
   PartnerTagihanIndexRoute: typeof PartnerTagihanIndexRoute
@@ -1613,12 +1673,14 @@ const PartnerRouteChildren: PartnerRouteChildren = {
   PartnerIndexRoute: PartnerIndexRoute,
   PartnerEventIdRoute: PartnerEventIdRoute,
   PartnerEventBaruRoute: PartnerEventBaruRoute,
+  PartnerJastiperBrandIdRoute: PartnerJastiperBrandIdRoute,
   PartnerKatalogIdRoute: PartnerKatalogIdRoute,
   PartnerKatalogBaruRoute: PartnerKatalogBaruRoute,
   PartnerPaketIdRoute: PartnerPaketIdRoute,
   PartnerPaketBaruRoute: PartnerPaketBaruRoute,
   PartnerTagihanInvoiceIdRoute: PartnerTagihanInvoiceIdRoute,
   PartnerEventIndexRoute: PartnerEventIndexRoute,
+  PartnerJastiperIndexRoute: PartnerJastiperIndexRoute,
   PartnerKatalogIndexRoute: PartnerKatalogIndexRoute,
   PartnerPaketIndexRoute: PartnerPaketIndexRoute,
   PartnerTagihanIndexRoute: PartnerTagihanIndexRoute,
@@ -1635,6 +1697,7 @@ const PartnerRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
+  ForPartnerRoute: ForPartnerRoute,
   LoginRoute: LoginRoute,
   LupaSandiRoute: LupaSandiRoute,
   PartnerRoute: PartnerRouteWithChildren,

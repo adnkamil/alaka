@@ -1,4 +1,11 @@
-import { CalendarDays, Home, Layers, Package, Receipt } from 'lucide-react'
+import {
+  CalendarDays,
+  Home,
+  Layers,
+  Package,
+  Receipt,
+  Users,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export interface PartnerTabDef {
@@ -7,9 +14,11 @@ export interface PartnerTabDef {
     | '/partner/katalog'
     | '/partner/paket'
     | '/partner/event'
+    | '/partner/jastiper'
     | '/partner/tagihan'
   /** Kunci label di kamus `t.shell.nav`. */
-  labelKey: 'dashboard' | 'products' | 'bundling' | 'event' | 'invoices'
+  labelKey:
+    'dashboard' | 'products' | 'bundling' | 'event' | 'jastiper' | 'invoices'
   icon: LucideIcon
 }
 
@@ -19,6 +28,7 @@ export const PARTNER_TABS: Array<PartnerTabDef> = [
   { to: '/partner/katalog', labelKey: 'products', icon: Package },
   { to: '/partner/paket', labelKey: 'bundling', icon: Layers },
   { to: '/partner/event', labelKey: 'event', icon: CalendarDays },
+  { to: '/partner/jastiper', labelKey: 'jastiper', icon: Users },
   { to: '/partner/tagihan', labelKey: 'invoices', icon: Receipt },
 ]
 

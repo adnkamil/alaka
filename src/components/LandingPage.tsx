@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
+import { useEffect, useId, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
@@ -7,11 +8,14 @@ import {
   Check,
   CheckCircle2,
   FileSpreadsheet,
+  Menu,
   MessageCircle,
+  Package,
   ShoppingBag,
   Store,
   Users,
   Wallet,
+  X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { formatRupiah } from '../lib/partner-product-rules'
@@ -42,7 +46,7 @@ const NAV_LINKS = [
   { href: '#fitur', label: 'Fitur' },
   { href: '#cara-kerja', label: 'Cara kerja' },
   { href: '#harga', label: 'Harga' },
-  { href: '#partner', label: 'Partner' },
+  { href: '/for-partner', label: 'Untuk partner' },
 ]
 
 interface Feature {
@@ -135,7 +139,8 @@ export default function LandingPage() {
             aria-hidden
             className="lp-capsule -left-28 bottom-10 h-20 w-80 rotate-[-28deg]"
             style={{
-              background: 'color-mix(in oklab, var(--brand-gold) 16%, transparent)',
+              background:
+                'color-mix(in oklab, var(--brand-gold) 16%, transparent)',
             }}
           />
           <div className="relative mx-auto grid max-w-[1100px] items-center gap-14 px-4 pb-24 pt-10 sm:pt-14 lg:grid-cols-2 lg:gap-12 lg:pb-32 lg:pt-20">
@@ -181,6 +186,14 @@ export default function LandingPage() {
                   </li>
                 ))}
               </ul>
+              <Link
+                to="/for-partner"
+                className="mt-6 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold no-underline hover:underline"
+                style={{ color: 'var(--app-accent-strong)' }}
+              >
+                Punya brand atau mengadakan event? Gabung sebagai partner
+                <ArrowRight size={16} aria-hidden />
+              </Link>
             </div>
             <div>
               <HeroMockup />
@@ -204,7 +217,8 @@ export default function LandingPage() {
             aria-hidden
             className="lp-capsule left-[8%] top-[-3.25rem] z-10 hidden h-9 w-56 rotate-[-12deg] md:block"
             style={{
-              background: 'color-mix(in oklab, var(--app-accent) 26%, transparent)',
+              background:
+                'color-mix(in oklab, var(--app-accent) 26%, transparent)',
             }}
           />
           <dl className="relative mx-auto grid max-w-[1100px] grid-cols-2 gap-y-8 px-4 py-12 lg:grid-cols-4">
@@ -232,10 +246,7 @@ export default function LandingPage() {
         </section>
 
         {/* ── Fitur ──────────────────────────────────────────── */}
-        <section
-          id="fitur"
-          className="scroll-mt-20 py-[60px] lg:py-24"
-        >
+        <section id="fitur" className="scroll-mt-20 py-[60px] lg:py-24">
           <div className="mx-auto max-w-[1100px] px-4">
             <SectionHeading
               eyebrow="Fitur"
@@ -398,10 +409,7 @@ export default function LandingPage() {
                     <PlanFeature key={text} text={text} />
                   ))}
                 </ul>
-                <Link
-                  to="/register"
-                  className="lp-btn lp-btn-outline mt-auto"
-                >
+                <Link to="/register" className="lp-btn lp-btn-outline mt-auto">
                   Daftar gratis
                 </Link>
               </div>
@@ -454,10 +462,7 @@ export default function LandingPage() {
                     <PlanFeature key={text} text={text} inverted />
                   ))}
                 </ul>
-                <Link
-                  to="/register"
-                  className="lp-btn lp-btn-light mt-auto"
-                >
+                <Link to="/register" className="lp-btn lp-btn-light mt-auto">
                   Coba gratis {TRIAL_DAYS} hari
                 </Link>
               </div>
@@ -491,16 +496,22 @@ export default function LandingPage() {
               <p
                 className="mb-8 max-w-lg leading-relaxed"
                 style={{
-                  color: 'color-mix(in oklab, var(--landing-dark-fg) 80%, transparent)',
+                  color:
+                    'color-mix(in oklab, var(--landing-dark-fg) 80%, transparent)',
                 }}
               >
                 Pamerkan katalog produk di kalender event ALAKA dan terima
                 pesanan dari jastiper yang ikut event kamu. Akun partner dibuat
                 lewat undangan dari tim ALAKA.
               </p>
-              <Link to="/login" className="lp-btn lp-btn-inverse">
-                Masuk partner
-              </Link>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Link to="/for-partner" className="lp-btn lp-btn-inverse">
+                  Pelajari program partner
+                </Link>
+                <Link to="/login" className="lp-btn lp-btn-ghost-light">
+                  Masuk partner
+                </Link>
+              </div>
             </div>
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {[
@@ -520,9 +531,14 @@ export default function LandingPage() {
                   body: 'Lihat siapa yang ikut event.',
                 },
                 {
+                  icon: Package,
+                  title: 'Rekap packing',
+                  body: 'Jumlah pesanan per produk.',
+                },
+                {
                   icon: Wallet,
-                  title: 'Tagihan dan saldo',
-                  body: 'Pantau pesanan yang lunas.',
+                  title: 'Biaya admin 1%',
+                  body: 'Gratis untuk transaksi Rp100 juta pertama.',
                 },
               ].map((c) => {
                 const Icon = c.icon
@@ -616,7 +632,7 @@ export default function LandingPage() {
 
 /* ── Bagian-bagian halaman ─────────────────────────────────────────── */
 
-function Logo({
+export function Logo({
   inverted = false,
   size = 44,
 }: {
@@ -640,7 +656,7 @@ function Logo({
         }}
       />
       <span
-        className="text-lg font-extrabold tracking-tight"
+        className="whitespace-nowrap text-lg font-extrabold tracking-tight"
         style={{
           color: inverted ? 'var(--landing-dark-fg)' : 'var(--app-text)',
         }}
@@ -651,10 +667,64 @@ function Logo({
   )
 }
 
-function SiteHeader() {
+/** Anchor `#...` untuk lompat di halaman, `Link` untuk path antar halaman. */
+export function NavAnchor({
+  href,
+  children,
+  ...rest
+}: {
+  href: string
+  children: React.ReactNode
+  className?: string
+  style?: React.CSSProperties
+}) {
+  if (href.startsWith('/')) {
+    return (
+      <Link to={href} {...rest}>
+        {children}
+      </Link>
+    )
+  }
   return (
-    // Tombol Masuk selalu terlihat, terutama untuk user PWA lama (iOS) yang
-    // sesinya habis dan mendarat di sini.
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  )
+}
+
+export function SiteHeader({
+  navLinks = NAV_LINKS,
+  actions,
+}: {
+  navLinks?: Array<{ href: string; label: string }>
+  actions?: React.ReactNode
+} = {}) {
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  const actionButtons = actions ?? (
+    <>
+      <Link to="/login" className="lp-btn lp-btn-sm lp-btn-outline">
+        Masuk
+      </Link>
+      <Link to="/register" className="lp-btn lp-btn-sm lp-btn-primary">
+        Daftar gratis
+      </Link>
+    </>
+  )
+
+  return (
+    // Desktop: navigasi + tombol di bilah. Mobile: logo + tombol menu; tombol
+    // (termasuk Masuk, penting untuk user PWA iOS lama) ada di panel menu.
     <header
       className="sticky top-0 z-30 border-b backdrop-blur-md"
       style={{
@@ -663,37 +733,91 @@ function SiteHeader() {
       }}
     >
       <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-4 px-4">
-        <Link to="/" className="no-underline" aria-label="ALAKA, ke beranda">
+        <Link
+          to="/"
+          className="no-underline"
+          aria-label="ALAKA, ke beranda"
+          onClick={() => setOpen(false)}
+        >
           <Logo />
         </Link>
-        <nav aria-label="Navigasi utama" className="hidden items-center gap-8 md:flex">
-          {NAV_LINKS.map((l) => (
-            <a
+        <nav
+          aria-label="Navigasi utama"
+          className="hidden items-center gap-8 md:flex"
+        >
+          {navLinks.map((l) => (
+            <NavAnchor
               key={l.href}
               href={l.href}
               className="text-sm font-semibold no-underline transition-colors duration-200 hover:!text-[var(--app-accent-strong)]"
               style={{ color: 'var(--app-text-soft)' }}
             >
               {l.label}
-            </a>
+            </NavAnchor>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          <Link to="/login" className="lp-btn lp-btn-sm lp-btn-outline">
-            Masuk
-          </Link>
-          <Link to="/register" className="lp-btn lp-btn-sm lp-btn-primary">
-            Daftar gratis
-          </Link>
+        <div className="hidden items-center gap-2 md:flex">{actionButtons}</div>
+        <button
+          type="button"
+          className="-mr-2 flex h-11 w-11 items-center justify-center rounded-xl md:hidden"
+          style={{ color: 'var(--app-text)' }}
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={open ? 'Tutup menu' : 'Buka menu'}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? <X size={26} aria-hidden /> : <Menu size={26} aria-hidden />}
+        </button>
+      </div>
+
+      {/* Panel menu mobile. Klik link apa pun menutup panel. */}
+      <div
+        id={panelId}
+        hidden={!open}
+        className="absolute inset-x-0 top-full border-b md:hidden"
+        style={{
+          borderColor: 'var(--app-border)',
+          background: 'var(--app-card)',
+          boxShadow: 'var(--lp-float-shadow)',
+        }}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a')) setOpen(false)
+        }}
+      >
+        <nav aria-label="Navigasi mobile" className="flex flex-col px-4 pt-2">
+          {navLinks.map((l) => (
+            <NavAnchor
+              key={l.href}
+              href={l.href}
+              className="flex min-h-[48px] items-center border-b text-base font-semibold no-underline"
+              style={{
+                color: 'var(--app-text)',
+                borderColor: 'var(--app-border)',
+              }}
+            >
+              {l.label}
+            </NavAnchor>
+          ))}
+        </nav>
+        <div className="flex flex-col gap-3 px-4 py-4 [&>*]:w-full">
+          {actionButtons}
         </div>
       </div>
     </header>
   )
 }
 
-function SiteFooter() {
+export function SiteFooter({
+  navLinks = NAV_LINKS,
+  navTitle = 'Produk',
+  about = 'Aplikasi manajemen jastip (titip beli): event belanja, pesanan, tagihan, dan keuangan dalam satu tempat.',
+}: {
+  navLinks?: Array<{ href: string; label: string }>
+  navTitle?: string
+  about?: string
+} = {}) {
   const columns = [
-    { title: 'Produk', links: NAV_LINKS },
+    { title: navTitle, links: navLinks },
     {
       title: 'Akun',
       links: [
@@ -712,10 +836,7 @@ function SiteFooter() {
       <div className="mx-auto grid max-w-[1100px] gap-10 px-4 py-14 md:grid-cols-[2fr_1fr_1fr]">
         <div>
           <Logo inverted size={56} />
-          <p className="mt-4 max-w-xs text-sm leading-relaxed">
-            Aplikasi manajemen jastip (titip beli): event belanja, pesanan,
-            tagihan, dan keuangan dalam satu tempat.
-          </p>
+          <p className="mt-4 max-w-xs text-sm leading-relaxed">{about}</p>
         </div>
         {columns.map((col) => (
           <nav key={col.title} aria-label={col.title}>
@@ -728,13 +849,13 @@ function SiteFooter() {
             <ul className="flex flex-col gap-1 text-sm">
               {col.links.map((l) => (
                 <li key={l.href}>
-                  <a
+                  <NavAnchor
                     href={l.href}
                     className="inline-flex min-h-[44px] items-center no-underline hover:underline"
                     style={{ color: 'inherit' }}
                   >
                     {l.label}
-                  </a>
+                  </NavAnchor>
                 </li>
               ))}
             </ul>
@@ -754,7 +875,7 @@ function SiteFooter() {
   )
 }
 
-function SectionHeading({
+export function SectionHeading({
   eyebrow,
   title,
   body,
@@ -788,7 +909,7 @@ function SectionHeading({
   )
 }
 
-function ShowcaseRow({
+export function ShowcaseRow({
   eyebrow,
   title,
   body,
@@ -844,7 +965,7 @@ function ShowcaseRow({
   )
 }
 
-function PlanFeature({
+export function PlanFeature({
   text,
   inverted = false,
 }: {
@@ -877,7 +998,7 @@ function PlanFeature({
 }
 
 /** Keterangan bahwa isi mockup hanya contoh (bukan data pengguna). */
-function SampleNote({ className = '' }: { className?: string }) {
+export function SampleNote({ className = '' }: { className?: string }) {
   return (
     <p
       className={`text-xs ${className}`}
@@ -890,7 +1011,7 @@ function SampleNote({ className = '' }: { className?: string }) {
 
 /* ── Mockup (ilustrasi dari elemen HTML, isinya contoh) ────────────── */
 
-const mockCard: React.CSSProperties = {
+export const mockCard: React.CSSProperties = {
   borderColor: 'var(--app-border)',
   background: 'var(--app-card)',
   boxShadow: 'var(--lp-float-shadow)',
