@@ -12,6 +12,19 @@ import {
   findJoinedEventId,
   joinCalendarEventForBrand,
 } from './calendar-join-queries'
+import { JOIN_ERRORS, isCalendarEventJoinable } from './calendar-join'
+import { todayIsoDateInAppTimeZone } from './timezone'
+import {
+  JOIN_CODE_ERRORS,
+  JOIN_REQUEST_MESSAGE_MAX,
+  isJoinCodeFormat,
+  normalizeJoinCode,
+} from './join-code'
+import {
+  createJoinRequest,
+  findCalendarEventIdByJoinCode,
+  findJoinRequestStatus,
+} from './join-code-queries'
 
 /** Tanggal terakhir event: `end_date`, atau `event_date` untuk event sehari. */
 const eventLastDate = sql<string>`coalesce(${calendarEvents.endDate}, ${calendarEvents.eventDate})`
@@ -119,6 +132,7 @@ export const getCalendarEvent = createServerFn({ method: 'GET' })
         slotOpensAt: calendarEvents.slotOpensAt,
         slotClosesAt: calendarEvents.slotClosesAt,
         minPurchaseAmount: calendarEvents.minPurchaseAmount,
+        partnerId: calendarEvents.partnerId,
       })
       .from(calendarEvents)
       .where(eq(calendarEvents.id, data.id))
@@ -130,17 +144,25 @@ export const getCalendarEvent = createServerFn({ method: 'GET' })
       slotOpensAt,
       slotClosesAt,
       minPurchaseAmount,
+      partnerId,
       ...rest
     } = event
-    const [myEventId, showcase] = await Promise.all([
+    const isPartnerEvent = partnerId !== null
+    const [myEventId, showcase, myJoinRequest] = await Promise.all([
       findJoinedEventId(brandIdOf(user), event.id),
       // Null untuk event buatan admin; untuk event partner: produk yang dipilih partner + tautan katalog.
       getEventPartnerShowcase(event.id),
+      // Event partner hanya bisa diikuti dengan kode atau lewat permintaan.
+      isPartnerEvent
+        ? findJoinRequestStatus(brandIdOf(user), event.id)
+        : Promise.resolve(null),
     ])
     return {
       ...rest,
       myEventId,
       showcase,
+      isPartnerEvent,
+      myJoinRequest,
       // Minimal pembelian hanya berlaku di event beralur slot.
       minPurchase:
         slotOpensAt && slotClosesAt && minPurchaseAmount
@@ -164,6 +186,8 @@ export const joinCalendarEvent = createServerFn({ method: 'POST' })
     z.object({
       calendarEventId: z.uuid(),
       feeRuleId: z.uuid().nullable().optional(),
+      /** Kode gabung; wajib untuk event partner. */
+      joinCode: z.string().max(40).nullable().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -175,8 +199,77 @@ export const joinCalendarEvent = createServerFn({ method: 'POST' })
       brandId: brandIdOf(user),
       calendarEventId: data.calendarEventId,
       feeRuleId: data.feeRuleId ?? null,
+      access: { kind: 'code', code: data.joinCode ?? null },
     })
     return { eventId }
+  })
+
+/**
+ * Link gabung `/gabung/<kode>`: cari event partner pemilik kode. Halaman lalu
+ * membuka detail event dengan kode terisi; kodenya dicek lagi saat ikut.
+ */
+export const resolveJoinCode = createServerFn({ method: 'GET' })
+  .validator(z.object({ code: z.string().max(40) }))
+  .handler(async ({ data }) => {
+    await requireUser()
+    const code = normalizeJoinCode(data.code)
+    const calendarEventId = isJoinCodeFormat(code)
+      ? await findCalendarEventIdByJoinCode(code)
+      : null
+    if (!calendarEventId) throw new Error(JOIN_CODE_ERRORS.linkInvalid)
+    return { calendarEventId, code }
+  })
+
+/**
+ * "Minta bergabung": jastiper tanpa kode meminta partner menerimanya di event.
+ * Syaratnya sama dengan Ikut Event (izin `operations`, nomor WA terisi, event
+ * masih berjalan). Satu kali per brand per event.
+ */
+export const requestJoinCalendarEvent = createServerFn({ method: 'POST' })
+  .validator(
+    z.object({
+      calendarEventId: z.uuid(),
+      message: z.string().trim().max(JOIN_REQUEST_MESSAGE_MAX).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireUser()
+    requireBrandPermission(user, 'operations')
+    const brandId = brandIdOf(user)
+
+    const event = await db
+      .select({
+        partnerId: calendarEvents.partnerId,
+        eventDate: calendarEvents.eventDate,
+        endDate: calendarEvents.endDate,
+        endedAt: calendarEvents.endedAt,
+      })
+      .from(calendarEvents)
+      .where(eq(calendarEvents.id, data.calendarEventId))
+      .then((rows) => rows.at(0))
+    if (!event) throw new Error(JOIN_ERRORS.notFound)
+    if (!event.partnerId)
+      throw new Error(JOIN_CODE_ERRORS.requestNotPartnerEvent)
+    if (
+      !isCalendarEventJoinable(
+        { ...event, isEnded: event.endedAt !== null },
+        todayIsoDateInAppTimeZone(),
+      )
+    ) {
+      throw new Error(JOIN_ERRORS.notJoinable)
+    }
+    if (!user.waNumber) throw new Error(JOIN_ERRORS.waRequired)
+    if (await findJoinedEventId(brandId, data.calendarEventId)) {
+      return { status: 'disetujui' as const }
+    }
+
+    await createJoinRequest({
+      calendarEventId: data.calendarEventId,
+      brandId,
+      userId: user.id,
+      message: data.message || null,
+    })
+    return { status: 'menunggu' as const }
   })
 
 /**

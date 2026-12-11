@@ -25,6 +25,8 @@ import type { PartnerSubmitRow } from '../../../lib/partner-submit-list'
 import { computeInvoiceDiscount } from '../../../lib/invoice-discount'
 import { getPartnerDiscountTiers } from '../../../lib/partner-discount-functions'
 import PartnerRevenueCard from '../../../components/PartnerRevenueCard'
+import PartnerJoinCodeRow from '../../../components/PartnerJoinCodeRow'
+import PartnerJoinRequests from '../../../components/PartnerJoinRequests'
 import {
   NoJastiperState,
   NoProductsAlert,
@@ -802,7 +804,9 @@ function PartnerEventDetailPage() {
               <h2 className="text-[14px] font-bold" style={{ color: 'var(--app-text)' }}>
                 {d.eventInfo}
               </h2>
-              <EventInfoList items={activityInfo} />
+              <EventInfoList items={activityInfo}>
+                <PartnerJoinCodeRow eventId={id} />
+              </EventInfoList>
             </div>
             <div className="flex gap-2.5">
               <Link
@@ -974,6 +978,7 @@ function PartnerEventDetailPage() {
 
         {tab === 'jastiper' && (
           <section className="flex flex-col gap-2.5">
+            <PartnerJoinRequests eventId={id} />
             {participants.length === 0 ? (
               <NoJastiperState eventId={id} hasProducts={products.length > 0} />
             ) : (
@@ -1209,12 +1214,14 @@ function PartnerEventDetailPage() {
                     </Link>
                   </dd>
                 </div>
+                <PartnerJoinCodeRow eventId={id} />
               </EventInfoList>
             </section>
           </aside>
 
           <div className="flex min-w-0 flex-col gap-4">
             {showNoProducts && <NoProductsAlert eventId={id} />}
+            <PartnerJoinRequests eventId={id} />
             {participants.length === 0 ? (
               <NoJastiperState eventId={id} hasProducts={products.length > 0} />
             ) : (

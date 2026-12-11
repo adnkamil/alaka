@@ -33,6 +33,7 @@ import DiscountTiersEditor, {
 } from './DiscountTiersEditor'
 import type { TierDraft } from './DiscountTiersEditor'
 import { PartnerProductPickerSheet } from './PartnerProductPicker'
+import InfoTip from './ui/InfoTip'
 import { usePartnerI18n } from './PartnerI18n'
 import type { CalendarEventFormValue } from './CalendarEventForm'
 import type { PartnerProductRow } from '../lib/partner-product-queries'
@@ -486,14 +487,11 @@ export default function PartnerEventForm({
 
           {withSlot && (
             <div className="order-3 flex flex-col gap-3.5 lg:gap-4">
-              <div>
+              <div className="flex items-center gap-1">
                 <h2 className="pm-display text-base">{s.title}</h2>
-                <p
-                  className="mt-1 text-[11px]"
-                  style={{ color: 'var(--app-text-soft)' }}
-                >
+                <InfoTip label={s.title}>
                   {s.intro} {s.createHint}
-                </p>
+                </InfoTip>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:gap-4">
                 <Field label={s.opens}>
@@ -564,14 +562,11 @@ export default function PartnerEventForm({
           )}
 
           <div className="order-3 flex flex-col gap-3.5 lg:gap-4">
-            <div>
+            <div className="flex items-center gap-1">
               <h2 className="pm-display text-base">{d.title}</h2>
-              <p
-                className="mt-1 text-[11px]"
-                style={{ color: 'var(--app-text-soft)' }}
-              >
+              <InfoTip label={d.title}>
                 {d.intro} {d.formHint}
-              </p>
+              </InfoTip>
             </div>
             <DiscountTiersEditor
               rows={discountRows}

@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  queryOptions,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   Bell,
   CalendarDays,
   ChevronRight,
   ReceiptText,
+  UserPlus,
   Wallet,
 } from 'lucide-react'
 import {
@@ -35,6 +32,7 @@ export const partnerNotificationsQuery = queryOptions({
 
 export const NOTIFICATION_KIND_ICON: Record<string, LucideIcon> = {
   jastiper_ikut: CalendarDays,
+  permintaan_gabung: UserPlus,
   bukti_bayar: ReceiptText,
   topup_disetujui: Wallet,
   topup_ditolak: Wallet,
@@ -126,9 +124,7 @@ export default function PartnerNotificationBell() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={
-          count > 0
-            ? t.shell.notificationsUnread(count)
-            : t.shell.notifications
+          count > 0 ? t.shell.notificationsUnread(count) : t.shell.notifications
         }
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -188,7 +184,9 @@ export default function PartnerNotificationBell() {
                   disabled={item.link === null}
                   className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--pm-tint)] disabled:cursor-default disabled:hover:bg-transparent"
                   style={{
-                    background: unreadItem ? 'var(--app-accent-soft)' : undefined,
+                    background: unreadItem
+                      ? 'var(--app-accent-soft)'
+                      : undefined,
                   }}
                 >
                   <span className="app-icon-tile h-9 w-9 shrink-0">

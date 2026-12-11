@@ -1088,6 +1088,15 @@ export const calendarEvents = pgTable(
     partnerId: uuid('partner_id').references(() => partners.id, {
       onDelete: 'set null',
     }),
+    /**
+     * Kode gabung event partner (lihat `lib/join-code.ts`). Jastiper hanya bisa
+     * ikut event partner dengan kode ini (biasanya lewat link `/gabung/<kode>`
+     * yang dibagikan partner di grup WA) atau lewat permintaan bergabung yang
+     * disetujui partner. Partner bisa membuat kode baru; kode lama langsung
+     * mati, peserta yang sudah ikut tidak terpengaruh. Null = event admin
+     * ALAKA, bebas diikuti.
+     */
+    joinCode: varchar('join_code'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1098,9 +1107,56 @@ export const calendarEvents = pgTable(
   (table) => [
     index('calendar_event_date_idx').on(table.eventDate),
     index('calendar_event_partner_idx').on(table.partnerId),
+    uniqueIndex('calendar_event_join_code_unique').on(table.joinCode),
     check(
       'calendar_event_min_purchase_pos',
       sql`${table.minPurchaseAmount} > 0`,
+    ),
+  ],
+)
+
+export const eventJoinRequestStatusEnum = pgEnum('event_join_request_status', [
+  'menunggu',
+  'disetujui',
+  'ditolak',
+])
+
+/**
+ * Permintaan bergabung ke event partner dari jastiper yang tidak punya kode
+ * gabung. Partner menyetujui (brand langsung ikut event) atau menolak. Satu
+ * brand hanya bisa meminta sekali per event; yang ditolak tidak bisa meminta
+ * lagi, tapi tetap bisa ikut kalau mendapat kodenya.
+ */
+export const eventJoinRequests = pgTable(
+  'event_join_requests',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    calendarEventId: uuid('calendar_event_id')
+      .notNull()
+      .references(() => calendarEvents.id, { onDelete: 'cascade' }),
+    brandId: uuid('brand_id')
+      .notNull()
+      .references(() => brands.id, { onDelete: 'cascade' }),
+    /** Akun yang menekan "Minta bergabung"; jadi pembuat event belanjanya. */
+    userId: uuid('user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    /** Pesan singkat untuk partner. Boleh kosong. */
+    message: text(),
+    status: eventJoinRequestStatusEnum().notNull().default('menunggu'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('event_join_requests_event_brand_unique').on(
+      table.calendarEventId,
+      table.brandId,
+    ),
+    index('event_join_requests_event_status_idx').on(
+      table.calendarEventId,
+      table.status,
     ),
   ],
 )

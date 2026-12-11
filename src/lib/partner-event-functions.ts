@@ -36,6 +36,7 @@ import {
   updatePartnerEvent,
 } from './partner-event-queries'
 import { deleteCalendarBanner, putCalendarBanner } from './storage'
+import { ensureJoinCode } from './join-code-queries'
 
 /**
  * Server function event partner. SETIAP handler wajib `requirePartner()` di
@@ -73,9 +74,7 @@ function checkedCatalogUrl(input: string): string | null {
 }
 
 /** Jenjang diskon dari form → urut naik; isian salah jadi pesan. */
-function checkedDiscountTiers(
-  tiers: Array<DiscountTier>,
-): Array<DiscountTier> {
+function checkedDiscountTiers(tiers: Array<DiscountTier>): Array<DiscountTier> {
   const problem = validateDiscountTiers(tiers)
   if (problem) throw new Error(problem.message)
   return sortDiscountTiers(tiers)
@@ -125,7 +124,10 @@ export const fetchPartnerEventsPage = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     const partner = await requirePartner()
-    return listPartnerEventsPage(partner.id, { ...data, sort: data.sort ?? null })
+    return listPartnerEventsPage(partner.id, {
+      ...data,
+      sort: data.sort ?? null,
+    })
   })
 
 export const fetchPartnerEvent = createServerFn({ method: 'GET' })
@@ -175,6 +177,8 @@ export const createPartnerEvent = createServerFn({ method: 'POST' })
         slot: { ...slotWindow, minPurchase },
         discountTiers: tiers,
       })
+      // Setiap event partner punya kode gabung sejak dibuat.
+      await ensureJoinCode(id)
       await notifyNewCalendarEvent({
         calendarEventId: id,
         eventName: fields.name,

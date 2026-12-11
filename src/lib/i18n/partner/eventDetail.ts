@@ -25,7 +25,8 @@ const en = {
   invoicesSent: (count: number) => `${count} invoices sent to jastipers`,
   invoicesPartial: (sent: number, failed: string) =>
     `${sent} invoices sent. Failed: ${failed}`,
-  bankMissingTitle: 'Fill in your payment account on the Profile page before invoicing jastipers.',
+  bankMissingTitle:
+    'Fill in your payment account on the Profile page before invoicing jastipers.',
   fillBankFirst: 'Fill in payment account',
   sendInvoice: 'Send invoice',
   orderRecap: 'Order Recap',
@@ -148,6 +149,34 @@ const en = {
     addTier: 'Add tier',
     removeTier: 'Remove tier',
   },
+  join: {
+    codeTitle: 'Join code',
+    copyLink: 'Copy join link',
+    linkCopied: 'Join link copied. Share it in your jastiper group.',
+    regenerate: 'New code',
+    regenerateTitle: 'Create a new code?',
+    regenerateBody:
+      'The old code and link stop working right away. Jastipers who already joined stay in the event. Share the new link to your group.',
+    regenerated: 'New code created. Share the new link.',
+    requestsTitle: 'Join requests',
+    bannerTitle: (count: number) =>
+      count === 1
+        ? '1 jastiper wants to join'
+        : `${count} jastipers want to join`,
+    bannerHint: 'Review them before they can order in this event.',
+    review: 'Review',
+    newAccount: 'New account',
+    joinedAlaka: (relative: string) => `joined ALAKA ${relative}`,
+    partnerEventsMeta: (count: number) =>
+      count === 1 ? '1 partner event' : `${count} partner events`,
+    approve: 'Approve',
+    reject: 'Reject',
+    approved: (name: string) => `${name} joined the event`,
+    rejected: (name: string) => `Request from ${name} rejected`,
+    rejectTitle: 'Reject this request?',
+    rejectBody: (name: string) =>
+      `${name} cannot ask again, but can still join with your code.`,
+  },
   slot: {
     title: 'Ordering slot',
     intro:
@@ -160,7 +189,8 @@ const en = {
     minPurchaseNone: 'No minimum',
     minPurchaseHint:
       'Applies to each jastiper’s first submission, counted after bundle pricing. Locked once the slot opens.',
-    minPurchaseLocked: 'The slot has opened, so the minimum can no longer change.',
+    minPurchaseLocked:
+      'The slot has opened, so the minimum can no longer change.',
     createHint:
       'Optional. Leave both times empty to let jastipers send orders anytime.',
   },
@@ -189,8 +219,10 @@ const id: typeof en = {
   allAwaitingTitle:
     'Semua jastiper yang dipilih masih punya submit yang menunggu keputusan. Tagih mereka satu per satu.',
   invoicesSent: (count) => `${count} tagihan terkirim ke jastiper`,
-  invoicesPartial: (sent, failed) => `${sent} tagihan terkirim. Gagal: ${failed}`,
-  bankMissingTitle: 'Isi rekening pembayaran di halaman Profil dulu sebelum menagih jastiper.',
+  invoicesPartial: (sent, failed) =>
+    `${sent} tagihan terkirim. Gagal: ${failed}`,
+  bankMissingTitle:
+    'Isi rekening pembayaran di halaman Profil dulu sebelum menagih jastiper.',
   fillBankFirst: 'Isi rekening dulu',
   sendInvoice: 'Kirim tagihan',
   orderRecap: 'Rekap Orderan',
@@ -265,7 +297,9 @@ const id: typeof en = {
   confirmTotal: 'Total tagihan',
   confirmSubtotal: 'Subtotal',
   confirmNoDiscount: (many) =>
-    many ? 'Tanpa diskon untuk tagihan-tagihan ini' : 'Tanpa diskon untuk tagihan ini',
+    many
+      ? 'Tanpa diskon untuk tagihan-tagihan ini'
+      : 'Tanpa diskon untuk tagihan ini',
   confirmRowSummary: (submits, pcs) => `${submits} submit · ${pcs} pcs`,
   sendConfirmTitleMany: (count) => `Kirim ${count} tagihan?`,
   sendMany: (count) => `Kirim ${count} tagihan`,
@@ -307,6 +341,30 @@ const id: typeof en = {
     amount: 'Jumlah diskon (Rp)',
     addTier: 'Tambah jenjang',
     removeTier: 'Hapus jenjang',
+  },
+  join: {
+    codeTitle: 'Kode gabung',
+    copyLink: 'Salin link gabung',
+    linkCopied: 'Link gabung tersalin. Bagikan di grup jastipermu.',
+    regenerate: 'Kode baru',
+    regenerateTitle: 'Buat kode baru?',
+    regenerateBody:
+      'Kode dan link lama langsung tidak berlaku. Jastiper yang sudah ikut tetap di event. Bagikan link baru ke grupmu.',
+    regenerated: 'Kode baru dibuat. Bagikan link yang baru.',
+    requestsTitle: 'Permintaan bergabung',
+    bannerTitle: (count) => `${count} jastiper minta bergabung`,
+    bannerHint: 'Tinjau dulu sebelum mereka bisa memesan di event ini.',
+    review: 'Tinjau',
+    newAccount: 'Akun baru',
+    joinedAlaka: (relative) => `gabung ALAKA ${relative}`,
+    partnerEventsMeta: (count) => `${count} event partner`,
+    approve: 'Setujui',
+    reject: 'Tolak',
+    approved: (name) => `${name} sudah ikut event`,
+    rejected: (name) => `Permintaan ${name} ditolak`,
+    rejectTitle: 'Tolak permintaan ini?',
+    rejectBody: (name) =>
+      `${name} tidak bisa meminta lagi, tapi tetap bisa ikut dengan kodemu.`,
   },
   slot: {
     title: 'Slot pemesanan',

@@ -132,7 +132,9 @@ function NotifikasiPage() {
       <div className="flex flex-col gap-3">
         {items.map((item) => {
           const Icon =
-            item.kind === 'event_baru'
+            item.kind === 'event_baru' ||
+            item.kind === 'gabung_disetujui' ||
+            item.kind === 'gabung_ditolak'
               ? CalendarDays
               : item.kind === 'tagihan'
                 ? ReceiptText

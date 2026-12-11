@@ -1,8 +1,15 @@
-import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import {
+  Outlet,
+  createFileRoute,
+  redirect,
+  useNavigate,
+} from '@tanstack/react-router'
 import BottomNav, { useShowBottomNav } from '../components/BottomNav'
 import LandingPage from '../components/LandingPage'
 import { shouldShowLanding } from '../lib/landing'
 import { currentUserQuery } from '../lib/queries'
+import { takePendingJoinCode } from '../lib/pending-join'
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context, location }) => {
@@ -41,6 +48,16 @@ export const Route = createFileRoute('/_app')({
 function AppLayout() {
   const { showLanding } = Route.useRouteContext()
   const showBottomNav = useShowBottomNav()
+  const navigate = useNavigate()
+
+  // Link gabung event partner yang dibuka sebelum login: lanjutkan sekarang.
+  useEffect(() => {
+    if (showLanding) return
+    const code = takePendingJoinCode()
+    if (code) {
+      void navigate({ to: '/gabung/$code', params: { code }, replace: true })
+    }
+  }, [showLanding, navigate])
 
   if (showLanding) return <LandingPage />
 

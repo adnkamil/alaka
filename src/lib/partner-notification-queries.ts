@@ -15,6 +15,7 @@ export type PartnerNotificationInput = {
   partnerId: string
   kind:
     | 'jastiper_ikut'
+    | 'permintaan_gabung'
     | 'bukti_bayar'
     | 'topup_disetujui'
     | 'topup_ditolak'
@@ -49,7 +50,10 @@ export async function notifyPartnerJastiperJoined(input: {
   try {
     const [event, brand] = await Promise.all([
       db
-        .select({ name: calendarEvents.name, partnerId: calendarEvents.partnerId })
+        .select({
+          name: calendarEvents.name,
+          partnerId: calendarEvents.partnerId,
+        })
         .from(calendarEvents)
         .where(eq(calendarEvents.id, input.calendarEventId))
         .then((rows) => rows.at(0)),

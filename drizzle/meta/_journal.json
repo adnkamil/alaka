@@ -463,6 +463,13 @@
       "when": 1796714008112,
       "tag": "0065_invoice_discount",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796894314762,
+      "tag": "0066_event_join_code",
+      "breakpoints": true
     }
   ]
 }

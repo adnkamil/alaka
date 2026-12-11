@@ -8,6 +8,8 @@ import {
 } from './calendar-join'
 import { todayIsoDateInAppTimeZone } from './timezone'
 import { notifyPartnerJastiperJoined } from './partner-notification-queries'
+import { JOIN_CODE_ERRORS, normalizeJoinCode } from './join-code'
+import { assertJoinCodeAllowed, recordWrongJoinCode } from './join-code-queries'
 
 /**
  * Query server-only untuk "Ikut Event" (jastiper ikut event kalender) dan
@@ -37,18 +39,29 @@ export async function findJoinedEventId(
 }
 
 /**
+ * Hak masuk ke event partner: kode gabung yang diketik/dibawa link, atau
+ * permintaan bergabung yang baru disetujui partner. Event admin ALAKA tidak
+ * butuh keduanya.
+ */
+export type JoinAccess =
+  { kind: 'code'; code: string | null } | { kind: 'approved' }
+
+/**
  * Brand ikut event kalender: membuat event belanja baru (nama, tanggal,
  * lokasi, deskripsi dari event kalender; tanpa produk) di brand tersebut.
+ * Event partner hanya bisa diikuti dengan kode gabung yang berlaku atau lewat
+ * permintaan yang disetujui partner (`access`).
  *
  * Idempoten: kalau brand sudah ikut, event yang sudah ada dikembalikan
  * (`created: false`) tanpa membuat yang baru. Dobel klik / dua perangkat
  * sekaligus juga aman karena dijaga unique index di DB.
  */
 export async function joinCalendarEventForBrand(input: {
-  userId: string
+  userId: string | null
   brandId: string
   calendarEventId: string
   feeRuleId: string | null
+  access: JoinAccess
 }): Promise<{ eventId: string; created: boolean }> {
   const existing = await findJoinedEventId(input.brandId, input.calendarEventId)
   if (existing) return { eventId: existing, created: false }
@@ -71,6 +84,16 @@ export async function joinCalendarEventForBrand(input: {
     )
   ) {
     throw new Error(JOIN_ERRORS.notJoinable)
+  }
+
+  if (calendarEvent.partnerId && input.access.kind === 'code') {
+    const code = normalizeJoinCode(input.access.code ?? '')
+    if (!code) throw new Error(JOIN_CODE_ERRORS.required)
+    await assertJoinCodeAllowed(input.brandId)
+    if (!calendarEvent.joinCode || code !== calendarEvent.joinCode) {
+      await recordWrongJoinCode(input.brandId)
+      throw new Error(JOIN_CODE_ERRORS.invalid)
+    }
   }
 
   const brandRows = await db
@@ -107,10 +130,12 @@ export async function joinCalendarEventForBrand(input: {
 
   const insertedRow = inserted.at(0)
   if (insertedRow) {
-    await notifyPartnerJastiperJoined({
-      calendarEventId: calendarEvent.id,
-      brandId: input.brandId,
-    })
+    // Disetujui partner sendiri: tidak perlu dikabari lagi.
+    if (input.access.kind === 'code')
+      await notifyPartnerJastiperJoined({
+        calendarEventId: calendarEvent.id,
+        brandId: input.brandId,
+      })
     return { eventId: insertedRow.id, created: true }
   }
 
