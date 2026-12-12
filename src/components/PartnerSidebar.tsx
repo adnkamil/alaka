@@ -1,10 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { Link, useRouter, useRouterState } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Link, useRouterState } from '@tanstack/react-router'
 import PartnerLogo from './PartnerLogo'
 import { PARTNER_TABS, isPartnerTabActive } from './partner-nav-items'
 import { usePartnerT } from './PartnerI18n'
-import { logoutPartner } from '../lib/partner-functions'
 import { partnerInitials } from '../lib/partner-logo-rules'
 
 interface PartnerSidebarProps {
@@ -18,21 +15,7 @@ interface PartnerSidebarProps {
  */
 export default function PartnerSidebar({ name, logoUrl }: PartnerSidebarProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const queryClient = useQueryClient()
-  const router = useRouter()
-  const [loggingOut, setLoggingOut] = useState(false)
   const t = usePartnerT()
-
-  async function handleLogout() {
-    setLoggingOut(true)
-    try {
-      await logoutPartner()
-      queryClient.clear()
-      await router.navigate({ to: '/login' })
-    } finally {
-      setLoggingOut(false)
-    }
-  }
 
   return (
     <aside className="pm-sidebar">
@@ -78,9 +61,18 @@ export default function PartnerSidebar({ name, logoUrl }: PartnerSidebarProps) {
         })}
       </nav>
 
-      <div
-        className="mt-auto flex items-center gap-3 rounded-2xl p-3"
-        style={{ background: 'var(--pm-tint)' }}
+      <Link
+        to="/partner/profil"
+        aria-label={`${t.shell.profile}: ${name}`}
+        aria-current={pathname === '/partner/profil' ? 'page' : undefined}
+        className="mt-auto flex items-center gap-3 rounded-2xl p-3 no-underline"
+        style={{
+          background:
+            pathname === '/partner/profil'
+              ? 'var(--app-accent-soft)'
+              : 'var(--pm-tint)',
+          color: 'inherit',
+        }}
       >
         <PartnerLogo
           name={name}
@@ -90,19 +82,10 @@ export default function PartnerSidebar({ name, logoUrl }: PartnerSidebarProps) {
           initials={partnerInitials(name)}
           className="pm-display text-xs"
         />
-        <div className="flex min-w-0 flex-1 flex-col items-start leading-tight">
-          <span className="w-full truncate text-[13px] font-bold">{name}</span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="text-xs font-medium disabled:opacity-60"
-            style={{ color: 'var(--app-accent)' }}
-          >
-            {t.shell.logout}
-          </button>
-        </div>
-      </div>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-bold">
+          {name}
+        </span>
+      </Link>
     </aside>
   )
 }
