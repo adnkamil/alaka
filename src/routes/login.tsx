@@ -55,8 +55,8 @@ function LoginPage() {
 
   return (
     <div
-      className="min-h-dvh lg:grid lg:grid-cols-2 lg:gap-6 lg:p-6"
-      style={{ background: 'var(--app-card)', color: 'var(--app-text)' }}
+      className="login-page min-h-dvh lg:grid lg:grid-cols-2 lg:gap-6 lg:p-6"
+      style={{ color: 'var(--app-text)' }}
     >
       <BrandPanel />
 
@@ -200,14 +200,6 @@ function LoginPage() {
             </span>
           </p>
         </div>
-
-        <nav
-          className="mt-10 flex items-center justify-center gap-6 text-sm font-semibold"
-          style={{ color: 'var(--app-text-soft)' }}
-        >
-          <Link to="/">Beranda</Link>
-          <Link to="/for-partner">Untuk partner</Link>
-        </nav>
       </main>
     </div>
   )

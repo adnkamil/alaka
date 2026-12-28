@@ -28,7 +28,7 @@ import {
 } from './customer-matching'
 import { findMergeTarget, mergeItemLines, mergePaidAmount } from './order-merge'
 import { isPartnerLinked, resolveEventItems } from './partner-event-items'
-import { derivePaymentStatus } from './order-totals'
+import { derivePaymentStatus, resolvePaidAmount } from './order-totals'
 import { buildPartnerBundle } from './partner-bundle-build'
 import { lineTotal, partitionLockedItems } from './partner-bundle-lock'
 import { carryCreatedAt } from './item-created-at'
@@ -414,15 +414,14 @@ export const updateOrderPaymentStatus = createServerFn({ method: 'POST' })
       0,
     )
 
-    // Nominal per status: unpaid -> 0, paid -> lunas penuh, dp -> nominal yang
-    // dikirim, shipped -> penanda pengiriman (nominal tidak dipaksa lunas).
-    const requestedPaid =
-      data.paymentStatus === 'unpaid'
-        ? 0
-        : data.paymentStatus === 'paid'
-          ? total
-          : (data.paidAmount ?? Number(order.paidAmount))
-    const paidAmount = Math.min(Math.max(requestedPaid, 0), total)
+    // Nominal per status: unpaid -> 0, paid/shipped -> lunas penuh, dp ->
+    // nominal yang dikirim.
+    const paidAmount = resolvePaidAmount(
+      data.paymentStatus,
+      total,
+      data.paidAmount,
+      Number(order.paidAmount),
+    )
     const paymentStatus =
       data.paymentStatus === 'shipped'
         ? 'shipped'
@@ -526,13 +525,12 @@ export const updateOrder = createServerFn({ method: 'POST' })
       preservedTotal +
       lockedItems.reduce((sum, row) => sum + lineTotal(row), 0) +
       bundlesTotal
-    const requestedPaid =
-      data.paymentStatus === 'unpaid'
-        ? 0
-        : data.paymentStatus === 'paid'
-          ? total
-          : (data.paidAmount ?? Number(order.paidAmount))
-    const paidAmount = Math.min(Math.max(requestedPaid, 0), total)
+    const paidAmount = resolvePaidAmount(
+      data.paymentStatus,
+      total,
+      data.paidAmount,
+      Number(order.paidAmount),
+    )
     const paymentStatus =
       data.paymentStatus === 'shipped'
         ? 'shipped'

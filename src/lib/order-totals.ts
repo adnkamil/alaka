@@ -74,6 +74,22 @@ export function derivePaymentStatus(
   return 'dp'
 }
 
+/**
+ * Nominal terbayar waktu status pesanan diubah atau pesanan diedit.
+ * 'paid' dan 'shipped' dianggap lunas penuh, 'unpaid' nol, dan 'dp' memakai
+ * nominal yang dikirim (atau nominal lama), tidak boleh lewat total.
+ */
+export function resolvePaidAmount(
+  status: PaymentStatus,
+  total: number,
+  requested: number | undefined,
+  current: number,
+): number {
+  if (status === 'unpaid') return 0
+  if (status === 'paid' || status === 'shipped') return total
+  return Math.min(Math.max(requested ?? current, 0), total)
+}
+
 /** Sisa tagihan (tidak pernah minus). */
 export function remainingAmount(paidAmount: string | number, total: number) {
   return Math.max(0, total - Number(paidAmount))
