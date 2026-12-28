@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { billableQty, lineTotal, summarizeItems, totalUnits } from './order-totals'
+import { billableQty, lineTotal, summarizeItems, totalUnits, resolvePaidAmount } from './order-totals'
 
 describe('barang disanggah tidak dihitung', () => {
   const approved = { originalPrice: 30_000, fee: 4_000, qty: 2, submitStatus: 'disetujui' }
@@ -35,4 +35,11 @@ describe('barang disanggah tidak dihitung', () => {
     assert.equal(summarizeItems([plain]).total, 50_000)
     assert.equal(totalUnits([plain]), 5)
   })
+})
+
+it('resolvePaidAmount: status dikirim dianggap lunas', () => {
+  assert.equal(resolvePaidAmount('shipped', 60000, undefined, 0), 60000)
+  assert.equal(resolvePaidAmount('shipped', 399000, undefined, 320000), 399000)
+  assert.equal(resolvePaidAmount('unpaid', 60000, undefined, 60000), 0)
+  assert.equal(resolvePaidAmount('dp', 60000, 90000, 0), 60000)
 })

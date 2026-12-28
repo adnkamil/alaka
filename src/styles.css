@@ -1596,3 +1596,17 @@ select.pa-select {
     zoom: 1.1;
   }
 }
+
+/* Latar halaman login: krem --app-card dicampur putih agar lebih putih.
+   Mode gelap tetap pakai --app-card apa adanya. */
+.login-page {
+  background: color-mix(in oklab, var(--app-card) 40%, #ffffff);
+}
+:root[data-theme='dark'] .login-page {
+  background: var(--app-card);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .login-page {
+    background: var(--app-card);
+  }
+}
