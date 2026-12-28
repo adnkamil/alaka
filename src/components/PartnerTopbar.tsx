@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Link, useRouterState } from '@tanstack/react-router'
-import { CalendarDays, Package, Search } from 'lucide-react'
-import PartnerLogo from './PartnerLogo'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useRouter, useRouterState } from '@tanstack/react-router'
+import { CalendarDays, LogOut, Package, Search } from 'lucide-react'
 import PartnerNotificationBell from './PartnerNotificationBell'
 import { usePartnerT } from './PartnerI18n'
 import { matchesSearch } from '../lib/partner-topbar-search'
-import { partnerInitials } from '../lib/partner-logo-rules'
+import { logoutPartner } from '../lib/partner-functions'
 import { getPartnerJastiperDetail } from '../lib/partner-jastiper-detail'
 import { listPartnerJastipers } from '../lib/partner-jastiper-list'
 import { partnerJastipersQueryKey } from '../lib/partner-jastiper-summary'
@@ -16,19 +15,17 @@ import {
   partnerProductsQuery,
 } from '../lib/queries'
 
-interface PartnerTopbarProps {
-  name: string
-  logoUrl: string | null
-}
-
 const MAX_RESULTS = 5
 
 /**
- * Topbar Partner Portal desktop: kolom cari produk/event + identitas partner.
+ * Topbar Partner Portal desktop: kolom cari produk/event + notifikasi & Keluar.
  * Pencarian dilakukan di client dari data katalog & event yang sudah dimiliki
  * partner (jumlahnya kecil), dan baru dimuat saat kolom cari difokuskan.
  */
-export default function PartnerTopbar({ name, logoUrl }: PartnerTopbarProps) {
+export default function PartnerTopbar() {
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const [loggingOut, setLoggingOut] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [open, setOpen] = useState(false)
   const [armed, setArmed] = useState(false)
@@ -90,6 +87,17 @@ export default function PartnerTopbar({ name, logoUrl }: PartnerTopbarProps) {
     .slice(0, MAX_RESULTS)
   const hasKeyword = keyword.trim().length > 0
   const noHits = productHits.length === 0 && eventHits.length === 0
+
+  async function handleLogout() {
+    setLoggingOut(true)
+    try {
+      await logoutPartner()
+      queryClient.clear()
+      await router.navigate({ to: '/login' })
+    } finally {
+      setLoggingOut(false)
+    }
+  }
 
   function close() {
     setOpen(false)
@@ -220,23 +228,17 @@ export default function PartnerTopbar({ name, logoUrl }: PartnerTopbarProps) {
       )}
 
       <div className="flex items-center gap-2">
-      <PartnerNotificationBell />
-      <Link
-        to="/partner/profil"
-        aria-label={t.shell.profile}
-        className="flex items-center gap-3 rounded-xl py-1 pl-1 pr-2 no-underline hover:bg-[var(--pm-tint)]"
-        style={{ color: 'inherit' }}
-      >
-        <PartnerLogo
-          name={name}
-          logoUrl={logoUrl}
-          size={36}
-          shape="circle"
-          initials={partnerInitials(name)}
-          className="pm-display text-xs"
-        />
-        <span className="text-[13px] font-bold">{name}</span>
-      </Link>
+        <PartnerNotificationBell />
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="flex h-[42px] items-center gap-2 rounded-xl px-3 text-[13px] font-bold hover:bg-[var(--pm-tint)] disabled:opacity-60"
+          style={{ color: 'var(--app-accent)' }}
+        >
+          <LogOut size={16} aria-hidden />
+          {t.shell.logout}
+        </button>
       </div>
     </header>
   )

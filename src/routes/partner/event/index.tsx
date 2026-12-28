@@ -380,35 +380,15 @@ function EventsDesktop({
                 <Link
                   to="/partner/event/$id"
                   params={{ id: event.id }}
-                  className="flex min-w-0 items-center gap-3.5 no-underline"
+                  className="block min-w-0 no-underline"
                   style={{ color: 'inherit' }}
                 >
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl"
-                    style={{
-                      background: 'var(--pm-tint)',
-                      color: 'var(--pm-gold)',
-                    }}
-                  >
-                    {event.bannerSrc ? (
-                      <img
-                        src={event.bannerSrc}
-                        alt=""
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <ImageIcon size={20} />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{event.name}</p>
-                    {needsProducts(event) && (
-                      <div className="mt-1">
-                        <NoProductsBadge />
-                      </div>
-                    )}
-                  </div>
+                  <p className="truncate text-sm font-bold">{event.name}</p>
+                  {needsProducts(event) && (
+                    <div className="mt-1">
+                      <NoProductsBadge />
+                    </div>
+                  )}
                 </Link>
                 <span
                   className="text-[13px]"

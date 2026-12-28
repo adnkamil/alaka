@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { MessageCircle } from 'lucide-react'
 import { usePartnerI18n } from './PartnerI18n'
-import UserAvatar from './UserAvatar'
 import FilterSelect from './ui/FilterSelect'
 import Pagination from './ui/Pagination'
 import PartnerTableToolbar from './ui/PartnerTableToolbar'
@@ -245,23 +244,15 @@ export default function PartnerJastiperList() {
                     }
                   >
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <UserAvatar
-                          brandId={row.brandId}
-                          name={name}
-                          avatarUpdatedAt={row.avatarUpdatedAt}
-                          className="size-9 text-sm"
-                        />
-                        <Link
-                          to="/partner/jastiper/$brandId"
-                          params={{ brandId: row.brandId }}
-                          className="min-w-0 flex-1 truncate font-semibold no-underline"
-                          style={{ color: 'inherit' }}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {name}
-                        </Link>
-                      </div>
+                      <Link
+                        to="/partner/jastiper/$brandId"
+                        params={{ brandId: row.brandId }}
+                        className="font-semibold no-underline"
+                        style={{ color: 'inherit' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {name}
+                      </Link>
                     </td>
                     <td className="pm-num px-4 py-3 text-right">
                       {s.eventCount}

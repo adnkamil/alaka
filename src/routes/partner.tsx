@@ -41,7 +41,7 @@ function PartnerLayout() {
       <div className="pm pm-root">
         <PartnerSidebar name={partner.name} logoUrl={partner.logoUrl} />
         <div className="pm-main">
-          <PartnerTopbar name={partner.name} logoUrl={partner.logoUrl} />
+          <PartnerTopbar />
           <div className="app-shell app-shell--with-nav pm-content">
             <Outlet />
           </div>
